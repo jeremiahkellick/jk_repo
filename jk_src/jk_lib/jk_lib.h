@@ -139,6 +139,11 @@ typedef struct JkSpan {
     int64_t offset;
 } JkSpan;
 
+typedef struct JkSlice {
+    int64_t count;
+    int64_t first;
+} JkSlice;
+
 typedef union JkVec2 {
     float v[2];
     struct {
@@ -687,6 +692,11 @@ JK_PUBLIC void jk_arena_pop(JkArena *arena, int64_t size);
 
 JK_PUBLIC void *jk_arena_pointer_current(JkArena *arena);
 
+#define JK_ARRAY_FROM_ARENA(array_ptr, arena)                      \
+    ((array_ptr)->count = arena->pos / JK_SIZEOF(*(array_ptr)->e), \
+            (array_ptr)->e = (void *)arena->memory.data,           \
+            array_ptr)
+
 JK_PUBLIC JkArenaScope jk_arena_scope_begin(JkArena *arena);
 
 JK_PUBLIC void jk_arena_scope_end(JkArenaScope scope);
@@ -699,11 +709,10 @@ JK_PUBLIC void jk_arena_scope_end(JkArenaScope scope);
 
 JK_PUBLIC JkBuffer jk_buffer_from_arena_scope(JkArenaScope scope);
 
-#define JK_ARRAY_FROM_ARENA_SCOPE(array, scope)                                      \
-    do {                                                                             \
-        (array).count = ((scope).arena->pos - (scope).base) / JK_SIZEOF(*(array).e); \
-        (array).e = (void *)((scope).arena->memory.data + (scope).base);             \
-    } while (0)
+#define JK_ARRAY_FROM_ARENA_SCOPE(array_ptr, scope)                                         \
+    ((array_ptr)->count = ((scope).arena->pos - (scope).base) / JK_SIZEOF(*(array_ptr)->e), \
+            (array_ptr)->e = (void *)((scope).arena->memory.data + (scope).base),           \
+            array_ptr)
 
 JK_PUBLIC JkArenaScope jk_arena_scratch_begin(void);
 
@@ -1657,7 +1666,7 @@ typedef struct JkInt32Array {
     int32_t *e;
 } JkInt32Array;
 
-typedef struct JkInt64Array {
+typedef struct JkInt64array {
     int64_t count;
     int64_t *e;
 } JkInt64Array;
@@ -1744,11 +1753,22 @@ JK_PUBLIC void jk_soft_assert_failed(char *message, char *file, int64_t line);
         .size = JK_ARRAY_COUNT(array), .data = (array) \
     }
 
-#define JK_ARRAY_FROM_SPAN(array, base, span)                    \
-    do {                                                         \
-        (array).count = (span).size / JK_SIZEOF(*(array).e);     \
-        (array).e = (void *)((uint8_t *)(base) + (span).offset); \
-    } while (0)
+#define JK_ARRAY_FROM_STATICI(static_array) \
+    {.count = JK_ARRAY_COUNT(static_array), .e = static_array}
+
+#define JK_ARRAY_FROM_STATIC(array_ptr, static_array) \
+    ((array_ptr)->count = JK_ARRAY_COUNT(static_array), (array_ptr)->e = static_array, array_ptr)
+
+#define JK_ARRAY_FROM_SPAN(array_ptr, base, span)                         \
+    ((array_ptr)->count = (span).size / JK_SIZEOF(*(array_ptr)->e),       \
+            (array_ptr)->e = (void *)((uint8_t *)(base) + (span).offset), \
+            array_ptr)
+
+#define JK_ARRAY_FROM_SLICEI(array_src, slice) \
+    {.count = slice.count, .e = (array_src).e + (slice).first}
+
+#define JK_ARRAY_FROM_SLICE(array_ptr, array_src, slice) \
+    ((array_ptr)->count = (slice).count, (array_ptr)->e = (array_src).e + (slice).first, array_ptr)
 
 #define JK_DATA_GET(pointer, index, type) \
     (*(type *)((uint8_t *)(pointer) + (index) * JK_SIZEOF(type)))

@@ -13,9 +13,11 @@
 #include <jk_src/pikuma/graphics/graphics.h>
 // #jk_build dependencies_end
 
+/* TODO: embed assets into release executable
 #if JK_BUILD_MODE == JK_RELEASE
 #include <jk_gen/pikuma/graphics/assets.c>
 #endif
+*/
 
 #define THREAD_COUNT 8
 #define FRAME_RATE 60
@@ -530,13 +532,14 @@ int32_t jk_platform_entry_point(int32_t argc, char **argv) {
         exit(1);
     }
 
+    JkBuffer serialized_assets = jk_platform_file_read_full(&g.arena, "graphics_assets");
+    g.env.assets = deserialize_assets(&g.arena, serialized_assets);
+    g.env.bake = (Bake *)jk_platform_file_read_full(&g.arena, "graphics_bake").data;
+    // TODO: embed assets into release executable
 #if JK_BUILD_MODE == JK_RELEASE
-    g.env.assets = (Assets *)assets_byte_array;
     g.render = render;
     g.serialize = serialize;
     g.deserialize = deserialize;
-#else
-    g.env.assets = (Assets *)jk_platform_file_read_full(&g.arena, "graphics_assets").data;
 #endif
 
     uint8_t *memory = VirtualAlloc(0, DRAW_BUFFER_SIZE + Z_BUFFER_SIZE, MEM_COMMIT, PAGE_READWRITE);

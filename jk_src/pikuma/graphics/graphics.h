@@ -17,11 +17,6 @@
 #define LANE_COUNT 8
 #define TILE_SIDE_LENGTH 32
 
-#define TEXTURE_POW_2 8
-#define TEXTURE_SIDE_LENGTH (1 << TEXTURE_POW_2)
-#define TEXTURE_PIXEL_COUNT (TEXTURE_SIDE_LENGTH * TEXTURE_SIDE_LENGTH)
-#define TEXTURE_MASK (TEXTURE_SIDE_LENGTH - 1)
-
 #define DRAW_BUFFER_SIDE_LENGTH 4096ll
 #define PIXEL_COUNT (DRAW_BUFFER_SIDE_LENGTH * DRAW_BUFFER_SIDE_LENGTH)
 #define DRAW_BUFFER_SIZE (SAMPLE_COUNT * PIXEL_COUNT * JK_SIZEOF(JkColor))
@@ -41,29 +36,6 @@ typedef enum EnvironmentFlag {
     ENV_FLAG_NAV_VIEW,
 } EnvironmentFlag;
 
-typedef struct Face {
-    int32_t texture_id;
-    int32_t v[3]; // vertex indexes
-    int32_t t[3]; // texcoord indexes
-} Face;
-
-typedef struct FaceArray {
-    int64_t count;
-    Face *e;
-} FaceArray;
-
-typedef struct Texture {
-    uint8_t channel_count;
-    JkColor bg;
-    JkColor colors[4];
-    JkColor data[TEXTURE_PIXEL_COUNT];
-} Texture;
-
-typedef struct TextureArray {
-    int64_t count;
-    Texture *e;
-} TextureArray;
-
 typedef enum ObjectFlag {
     OBJ_NOCOLLIDE,
     OBJ_FLAT,
@@ -73,34 +45,17 @@ typedef enum ObjectFlag {
     OBJ_FLAG_COUNT,
 } ObjectFlag;
 
-typedef struct ObjectId {
-    int64_t i;
-} ObjectId;
-
-typedef struct Object {
-    uint32_t flags;
-    ObjectId parent;
-    JkTransform transform;
-    JkSpan vertices; // JkVec3Array
-    JkSpan faces; // FaceArray
-    float repeat_size;
-} Object;
-
-typedef struct ObjectArray {
-    int64_t count;
-    Object *e;
-} ObjectArray;
-
-typedef struct Assets {
-    JkSpan texcoords; // JkVec2Array
-    JkSpan objects; // ObjectArray
-    JkSpan textures; // TextureArray
-
-    float font_ascent;
-    float font_descent;
-    float font_monospace_advance_width;
+typedef struct Font {
+    float ascent;
+    float descent;
+    float monospace_advance_width;
     JkShape shapes[95];
-} Assets;
+} Font;
+
+typedef struct Bake {
+    uint32_t latest_assets_hash;
+    Font font;
+} Bake;
 
 #define ASCII_TO_SHAPE_OFFSET (1 - 32)
 
@@ -159,6 +114,7 @@ typedef struct Environment {
     // Platform layer must initialize these
     uint64_t flags; // Set ENV_FLAG_RUNNING if initialization was successful
     Assets *assets;
+    Bake *bake;
     int64_t (*estimate_cpu_frequency)(int64_t);
     JkColor *draw_buffer; // DRAW_BUFFER_SIZE
     float *z_buffer; // Z_BUFFER_SIZE
@@ -177,6 +133,10 @@ typedef struct Environment {
     // point. The platform layer should not touch ENV_FLAG_RUNNING directly beyond initial setup.
     _Alignas(64) b32 volatile shutdown_requested;
 } Environment;
+
+JkBuffer serialize_assets(JkArena *arena, Assets *assets);
+
+Assets *deserialize_assets(JkArena *arena, JkBuffer buffer);
 
 typedef void RenderFunction(JkContext *context, Environment *env);
 RenderFunction render;

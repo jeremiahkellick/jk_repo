@@ -1,3 +1,4 @@
+#include "jk_src/jk_lib/jk_lib.h"
 #include <string.h>
 
 // #jk_build single_translation_unit
@@ -52,12 +53,12 @@ struct Thing {
 
     JkVec3 transform[TRANSFORM_TYPE_COUNT];
 
-    JkSpan faces;
+    JkSlice faces;
     int32_t texture_id;
 
-    int64_t vertices_base;
+    int64_t vertices_first;
     JkInt32Array vertex_indexes;
-    int64_t texcoords_base;
+    int64_t texcoords_first;
     JkInt32Array texcoord_indexes;
     JkInt32Array material_indexes;
 
@@ -163,12 +164,12 @@ typedef struct __attribute__((packed)) JkFbxString {
 #endif
 
 typedef struct Context {
+    Assets assets;
     JkBuffer directory;
-    JkArena *result_arena;
+    JkArena *arena;
     JkArena *verts_arena;
     JkArena *texcoords_arena;
     JkArena *scratch_arena;
-    int64_t texture_count;
 } Context;
 
 static JkBuffer fbx_prop_string_read(uint8_t *base, int64_t *cursor) {
@@ -271,7 +272,7 @@ b32 svg_iterate_attributes(JkBuffer svg, int64_t *cursor, JkBuffer *key, JkBuffe
 }
 
 int64_t generate_sdf_texture(Context *context, JkBuffer name) {
-    JkArena *arena = context->result_arena;
+    JkArena *arena = context->arena;
 
     Texture *tex = jk_arena_push(arena, JK_SIZEOF(*tex));
 
@@ -589,7 +590,7 @@ int64_t generate_sdf_texture(Context *context, JkBuffer name) {
                     value = jk_f32_remap_clamped(signed_distance, SDF_SPREAD, -SDF_SPREAD, 0, 255);
                 }
                 int32_t tex_y = TEXTURE_SIDE_LENGTH - pos.y - 1;
-                tex->data[TEXTURE_SIDE_LENGTH * tex_y + pos.x].v[shape_index] = (uint8_t)value;
+                tex->data.e[TEXTURE_SIDE_LENGTH * tex_y + pos.x].v[shape_index] = (uint8_t)value;
             }
         }
 
@@ -623,7 +624,7 @@ int64_t generate_sdf_texture(Context *context, JkBuffer name) {
         for (JkIntVec2 pos = {0}; pos.y < TEXTURE_SIDE_LENGTH; pos.y++) {
             for (pos.x = 0; pos.x < TEXTURE_SIDE_LENGTH; pos.x++) {
                 int32_t index = TEXTURE_SIDE_LENGTH * pos.y + pos.x;
-                bitmap_data[index] = tex->data[index];
+                bitmap_data[index] = tex->data.e[index];
             }
         }
         jk_platform_file_write(
@@ -634,7 +635,7 @@ int64_t generate_sdf_texture(Context *context, JkBuffer name) {
         jk_arena_pop(arena, JK_SIZEOF(*tex));
         return 0;
     } else {
-        return context->texture_count++;
+        return context->assets.textures.count++;
     }
 }
 
@@ -941,8 +942,8 @@ static void process_fbx_nodes(Context *c, JkBuffer file, int64_t pos, Thing *thi
                     }
                 }
 
-                new_thing->vertices_base = c->verts_arena->pos;
-                new_thing->texcoords_base = c->texcoords_arena->pos / JK_SIZEOF(JkVec2);
+                new_thing->vertices_first = c->verts_arena->pos / JK_SIZEOF(JkVec3);
+                new_thing->texcoords_first = c->texcoords_arena->pos / JK_SIZEOF(JkVec2);
                 process_fbx_nodes(c, file, pos_children, new_thing);
             } else {
                 JK_LOGF(JK_LOG_ERROR,
@@ -974,7 +975,6 @@ typedef struct TexureContext {
 
 static void process_thing(Assets *assets,
         JkArenaScope objects_scope,
-        int64_t vertices_base,
         Thing *thing,
         ObjectId object_id,
         TexureContext *tex_ctx) {
@@ -1032,18 +1032,17 @@ static void process_thing(Assets *assets,
 
     if (object_id.i) {
         Object *object = object_get(objects_scope, object_id);
-        if (thing->faces.size) {
+        if (thing->faces.count) {
             object->faces = thing->faces;
             int64_t max_vert = 0;
-            FaceArray faces;
-            JK_ARRAY_FROM_SPAN(faces, objects_scope.arena->memory.data, object->faces);
+            FaceArray faces = JK_ARRAY_FROM_SLICEI(assets->faces, object->faces);
             for (int64_t face_index = 0; face_index < faces.count; face_index++) {
                 for (int64_t i = 0; i < 3; i++) {
                     max_vert = JK_MAX(max_vert, faces.e[face_index].v[i]);
                 }
             }
-            object->vertices.offset = vertices_base + thing->vertices_base;
-            object->vertices.size = JK_SIZEOF(JkVec3) * (max_vert + 1);
+            object->vertices.count = max_vert + 1;
+            object->vertices.first = thing->vertices_first;
         }
         if (thing->repeat_size) {
             object->repeat_size = thing->repeat_size;
@@ -1076,15 +1075,14 @@ static void process_thing(Assets *assets,
     }
 
     for (Link *child = thing->first_child; child; child = child->next) {
-        process_thing(assets, objects_scope, vertices_base, child->thing, object_id, tex_ctx);
+        process_thing(assets, objects_scope, child->thing, object_id, tex_ctx);
     }
 
     if (JK_FLAG_GET(thing->flags, THING_FLAG_MODEL)) {
         JK_ASSERT(tex_ctx);
         JK_ASSERT(object_id.i);
         Object *object = object_get(objects_scope, object_id);
-        FaceArray faces;
-        JK_ARRAY_FROM_SPAN(faces, assets, object->faces);
+        FaceArray faces = JK_ARRAY_FROM_SLICEI(assets->faces, object->faces);
 
         for (int32_t face_index = 0; face_index < faces.count; face_index++) {
             if (face_index < tex_ctx->material_indexes.count) {
@@ -1104,32 +1102,18 @@ static void process_thing(Assets *assets,
     jk_arena_scope_end(scratch);
 }
 
-JkSpan arena_scope_span(JkArenaScope scope) {
-    return (JkSpan){
-        .size = scope.arena->pos - scope.base,
-        .offset = scope.base,
-    };
-}
-
-JkSpan append_arena(JkArena *dest, JkArena *src) {
-    JkSpan result = {.size = src->pos, .offset = dest->pos};
-    uint8_t *data = jk_arena_push(dest, result.size);
-    jk_memcpy(data, src->memory.data, result.size);
-    return result;
-}
-
 int32_t jk_platform_entry_point(int32_t argc, char **argv) {
     jk_platform_set_working_directory_to_executable_directory();
 
     conversion_matrix = jk_mat4_conversion_from(coordinate_system);
     inv_conversion_matrix = jk_mat4_transpose(conversion_matrix);
 
-    Context context;
+    Context context = {0};
     Context *c = &context;
     c->directory = jk_path_directory(file_path);
 
-    JkArena result_arena = jk_platform_arena_virtual_init(8 * JK_GIGABYTE);
-    c->result_arena = &result_arena;
+    JkArena arena = jk_platform_arena_virtual_init(8 * JK_GIGABYTE);
+    c->arena = &arena;
 
     JkArena verts_arena = jk_platform_arena_virtual_init(1 * JK_GIGABYTE);
     c->verts_arena = &verts_arena;
@@ -1139,8 +1123,6 @@ int32_t jk_platform_entry_point(int32_t argc, char **argv) {
 
     JkArena scratch_arena = jk_platform_arena_virtual_init(1 * JK_GIGABYTE);
     c->scratch_arena = &scratch_arena;
-
-    c->texture_count = 0;
 
     JkBuffer file = jk_platform_file_read_full(&scratch_arena, (char *)file_path.data);
     JkFbxHeader *header = (JkFbxHeader *)file.data;
@@ -1154,9 +1136,80 @@ int32_t jk_platform_entry_point(int32_t argc, char **argv) {
         return 1;
     }
 
-    Assets *assets = jk_arena_push_zero(&result_arena, JK_SIZEOF(*assets));
+    c->assets.textures.e = (Texture *)arena.memory.data;
+    Texture *error_texture = jk_arena_push_zero(&arena, JK_SIZEOF(*error_texture));
+    error_texture->bg = (JkColor){.r = 0xff, .g = 0x00, .b = 0xff, .a = 0xff};
+    c->assets.textures.count++;
 
-    // Fill out the rest of the shapes array with font data
+    process_fbx_nodes(c, file, header->first_node - file.data, 0);
+
+    JK_ARRAY_FROM_ARENA(&c->assets.vertices, c->verts_arena);
+    JK_ARRAY_FROM_ARENA(&c->assets.texcoords, c->texcoords_arena);
+
+    // Process faces
+    JkArenaScope faces_scope = jk_arena_scope_begin(&arena);
+    for (int64_t thing_index = 0; thing_index < thing_count; thing_index++) {
+        Thing *thing = things + thing_index;
+        int64_t faces_base = arena.pos;
+        int64_t i = 0;
+        while (i < thing->vertex_indexes.count) {
+            Face *face = jk_arena_push_zero(&arena, JK_SIZEOF(*face));
+            int64_t point_index = 0;
+            b32 end_of_polygon = 0;
+            while (i < thing->vertex_indexes.count && !end_of_polygon) {
+                int32_t vertex_index = thing->vertex_indexes.e[i];
+                if (vertex_index < 0) {
+                    if (point_index != 2) {
+                        fprintf(stderr, "process_fbx_nodes: Encountered non-triangle polygon");
+                    }
+                    end_of_polygon = 1;
+                    vertex_index = ~vertex_index;
+                }
+                if (point_index < JK_ARRAY_COUNT(face->v)) {
+                    face->v[point_index] = vertex_index;
+                    if (i < thing->texcoord_indexes.count) {
+                        face->t[point_index] = thing->texcoords_first + thing->texcoord_indexes.e[i];
+                    }
+                    point_index++;
+                } else {
+                    jk_log(JK_LOG_ERROR,
+                            JKS("process_fbx_nodes: Encountered non-triangle polygon"));
+                }
+                i++;
+            }
+        }
+        if (faces_base < arena.pos) {
+            thing->faces.count = (arena.pos - faces_base) / JK_SIZEOF(Face);
+            thing->faces.first = (faces_base - faces_scope.base) / JK_SIZEOF(Face);
+        }
+    }
+    JK_ARRAY_FROM_ARENA_SCOPE(&c->assets.faces, faces_scope);
+
+    JkArenaScope objects_scope = jk_arena_scope_begin(&arena);
+    jk_arena_push_zero(objects_scope.arena, JK_SIZEOF(Object)); // Push nil object
+    for (int64_t i = 0; i < thing_count; i++) {
+        Thing *thing = things + i;
+        if (!JK_FLAG_GET(thing->flags, THING_FLAG_HAS_PARENT)) {
+            process_thing(&c->assets, objects_scope, thing, (ObjectId){0}, 0);
+        }
+    }
+    JK_ARRAY_FROM_ARENA_SCOPE(&c->assets.objects, objects_scope);
+
+    JkBuffer serialized_assets = serialize_assets(&arena, &c->assets);
+    jk_platform_file_write(JKS("graphics_assets"), serialized_assets);
+
+    /* TODO: embed assets into release executable
+    jk_platform_write_as_c_byte_array(jk_buffer_from_arena(&arena),
+            JKS("../jk_gen/pikuma/graphics/assets.c"),
+            JKS("assets_byte_array"));
+    */
+
+    JkArena bake_arena = jk_platform_arena_virtual_init(1 * JK_GIGABYTE);
+    Bake *bake = jk_arena_push_zero(&bake_arena, sizeof(*bake));
+
+    bake->latest_assets_hash = jk_buffer_hash(serialized_assets);
+
+    // Load font data
     JK_ARENA_SCOPE(&scratch_arena) {
         char *ttf_file_name = "../jk_assets/pikuma/graphics/Inconsolata-Regular.ttf";
         JkBuffer ttf_file = jk_platform_file_read_full(&scratch_arena, ttf_file_name);
@@ -1165,24 +1218,25 @@ int32_t jk_platform_entry_point(int32_t argc, char **argv) {
             return 1;
         }
 
-        stbtt_fontinfo font;
+        stbtt_fontinfo stb_font;
 
-        stbtt_InitFont(&font, ttf_file.data, stbtt_GetFontOffsetForIndex(ttf_file.data, 0));
+        stbtt_InitFont(&stb_font, ttf_file.data, stbtt_GetFontOffsetForIndex(ttf_file.data, 0));
 
         {
             int32_t advance_width;
-            stbtt_GetCodepointHMetrics(&font, ' ', &advance_width, 0);
-            assets->shapes[1].advance_width = (float)advance_width;
+            stbtt_GetCodepointHMetrics(&stb_font, ' ', &advance_width, 0);
+            bake->font.shapes[1].advance_width = (float)advance_width;
         }
 
-        assets->font_ascent = jk_f32_infinity.f32;
-        assets->font_descent = -jk_f32_infinity.f32;
-        for (int64_t shape_index = 2; shape_index < JK_ARRAY_COUNT(assets->shapes); shape_index++) {
-            JkShape *shape = assets->shapes + shape_index;
+        bake->font.ascent = jk_f32_infinity.f32;
+        bake->font.descent = -jk_f32_infinity.f32;
+        for (int64_t shape_index = 2; shape_index < JK_ARRAY_COUNT(bake->font.shapes);
+                shape_index++) {
+            JkShape *shape = bake->font.shapes + shape_index;
             int32_t codepoint = shape_index - ASCII_TO_SHAPE_OFFSET;
 
             int32_t x0, x1, y0, y1;
-            stbtt_GetCodepointBox(&font, codepoint, &x0, &y0, &x1, &y1);
+            stbtt_GetCodepointBox(&stb_font, codepoint, &x0, &y0, &x1, &y1);
 
             // Since the font uses y values that grow from the bottom. Negate and swap y0 and y1.
             int32_t tmp = y0;
@@ -1195,24 +1249,24 @@ int32_t jk_platform_entry_point(int32_t argc, char **argv) {
             shape->dimensions.y = (float)(y1 - y0);
 
             int32_t advance_width;
-            stbtt_GetCodepointHMetrics(&font, codepoint, &advance_width, 0);
+            stbtt_GetCodepointHMetrics(&stb_font, codepoint, &advance_width, 0);
             shape->advance_width = (float)advance_width;
 
-            if (y0 < assets->font_ascent) {
-                assets->font_ascent = (float)y0;
+            if (y0 < bake->font.ascent) {
+                bake->font.ascent = (float)y0;
             }
-            if (assets->font_descent < y1) {
-                assets->font_descent = (float)y1;
+            if (bake->font.descent < y1) {
+                bake->font.descent = (float)y1;
             }
             if (codepoint == 'A') {
-                assets->font_monospace_advance_width = (float)advance_width;
+                bake->font.monospace_advance_width = (float)advance_width;
             }
 
             stbtt_vertex *vertices;
-            int64_t command_count = stbtt_GetCodepointShape(&font, codepoint, &vertices);
+            int64_t command_count = stbtt_GetCodepointShape(&stb_font, codepoint, &vertices);
             shape->commands.size = JK_SIZEOF(JkShapesPenCommand) * command_count;
-            shape->commands.offset = result_arena.pos;
-            JkShapesPenCommand *commands = jk_arena_push_zero(&result_arena, shape->commands.size);
+            shape->commands.offset = bake_arena.pos;
+            JkShapesPenCommand *commands = jk_arena_push_zero(&bake_arena, shape->commands.size);
             for (int64_t i = 0; i < command_count; i++) {
                 switch (vertices[i].type) {
                 case STBTT_vmove:
@@ -1249,70 +1303,8 @@ int32_t jk_platform_entry_point(int32_t argc, char **argv) {
         }
     }
 
-    assets->textures.offset = result_arena.pos;
-    Texture *error_texture = jk_arena_push_zero(&result_arena, JK_SIZEOF(*error_texture));
-    error_texture->bg = (JkColor){.r = 0xff, .g = 0x00, .b = 0xff, .a = 0xff};
-    c->texture_count++;
-
-    process_fbx_nodes(c, file, header->first_node - file.data, 0);
-
-    assets->textures.size = result_arena.pos - assets->textures.offset;
-
-    int64_t vertices_base = append_arena(&result_arena, c->verts_arena).offset;
-    assets->texcoords = append_arena(&result_arena, c->texcoords_arena);
-
-    // Process faces
-    for (int64_t thing_index = 0; thing_index < thing_count; thing_index++) {
-        Thing *thing = things + thing_index;
-        int64_t faces_base = result_arena.pos;
-        int64_t i = 0;
-        while (i < thing->vertex_indexes.count) {
-            Face *face = jk_arena_push_zero(&result_arena, JK_SIZEOF(*face));
-            int64_t point_index = 0;
-            b32 end_of_polygon = 0;
-            while (i < thing->vertex_indexes.count && !end_of_polygon) {
-                int32_t vertex_index = thing->vertex_indexes.e[i];
-                if (vertex_index < 0) {
-                    if (point_index != 2) {
-                        fprintf(stderr, "process_fbx_nodes: Encountered non-triangle polygon");
-                    }
-                    end_of_polygon = 1;
-                    vertex_index = ~vertex_index;
-                }
-                if (point_index < JK_ARRAY_COUNT(face->v)) {
-                    face->v[point_index] = vertex_index;
-                    if (i < thing->texcoord_indexes.count) {
-                        face->t[point_index] = thing->texcoords_base + thing->texcoord_indexes.e[i];
-                    }
-                    point_index++;
-                } else {
-                    jk_log(JK_LOG_ERROR,
-                            JKS("process_fbx_nodes: Encountered non-triangle polygon"));
-                }
-                i++;
-            }
-        }
-        if (faces_base < result_arena.pos) {
-            thing->faces.offset = faces_base;
-            thing->faces.size = result_arena.pos - faces_base;
-        }
-    }
-
-    JkArenaScope objects_scope = jk_arena_scope_begin(&result_arena);
-    jk_arena_push_zero(objects_scope.arena, JK_SIZEOF(Object)); // Push nil object
-    for (int64_t i = 0; i < thing_count; i++) {
-        Thing *thing = things + i;
-        if (!JK_FLAG_GET(thing->flags, THING_FLAG_HAS_PARENT)) {
-            process_thing(assets, objects_scope, vertices_base, thing, (ObjectId){0}, 0);
-        }
-    }
-    assets->objects = arena_scope_span(objects_scope);
-
-    jk_platform_file_write(JKS("graphics_assets"), jk_buffer_from_arena(&result_arena));
-
-    jk_platform_write_as_c_byte_array(jk_buffer_from_arena(&result_arena),
-            JKS("../jk_gen/pikuma/graphics/assets.c"),
-            JKS("assets_byte_array"));
+    jk_platform_file_write(JKS("graphics_bake"), jk_buffer_from_arena(&bake_arena));
+    jk_platform_arena_virtual_release(&bake_arena);
 
     return 0;
 }

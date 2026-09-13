@@ -843,7 +843,7 @@ static NavRingArray nav_find_rings(NavContext *nav) {
     }
 
     NavRingArray result;
-    JK_ARRAY_FROM_ARENA_SCOPE(result, ring_array_scope);
+    JK_ARRAY_FROM_ARENA_SCOPE(&result, ring_array_scope);
     return result;
 }
 
@@ -1212,7 +1212,7 @@ static void triangle_fill(
                                             JK_I256_SHIFT_LEFT_I32(coords[1][row_i], TEXTURE_POW_2);
                                     for (int32_t col_i = 0; col_i < 2; col_i++) {
                                         dist[2 * row_i + col_i] = jk_i256_from_f32x8_reinterpret(
-                                                jk_f32x8_gather(texture->data,
+                                                jk_f32x8_gather(texture->data.e,
                                                         jk_i256_add_i32(row, coords[0][col_i])));
                                     }
                                 }
@@ -1344,14 +1344,14 @@ static TextLayout text_layout_monospace(Environment *env, JkBuffer text, float s
     TextLayout result = {0};
 
     result.offset.x = 0;
-    result.dimensions.x = env->assets->font_monospace_advance_width * text.size;
+    result.dimensions.x = env->bake->font.monospace_advance_width * text.size;
 
     // Layout looks more natural if we weight the descenders less than ascenders when considering
     // font "height". This is probably because we imagine the descenders dipping below the baseline.
-    float descent = 0.4 * env->assets->font_descent;
+    float descent = 0.4 * env->bake->font.descent;
 
-    result.offset.y = -env->assets->font_ascent;
-    result.dimensions.y = descent - env->assets->font_ascent;
+    result.offset.y = -env->bake->font.ascent;
+    result.dimensions.y = descent - env->bake->font.ascent;
 
     result.offset = jk_vec2_mul(scale, result.offset);
     result.dimensions = jk_vec2_mul(scale, result.dimensions);
@@ -1400,15 +1400,39 @@ static int64_t recorded_frame_count(Environment *env) {
     return (env->record_arena.pos - JK_SIZEOF(Recording)) / JK_SIZEOF(RecordedFrame);
 }
 
+JkBuffer serialize_assets(JkArena *arena, Assets *assets) {
+    JkArenaScope data_scope = jk_arena_scope_begin(arena);
+    JkSerializer s = {
+        .version = VERSION_COUNT - 1,
+        .is_writing = 1,
+        .arena = arena,
+    };
+    jk_serialize_uint64_t(&s, &s.version);
+    jk_serialize_Assets(&s, assets);
+    return jk_buffer_from_arena_scope(data_scope);
+}
+
+Assets *deserialize_assets(JkArena *arena, JkBuffer buffer) {
+    Assets *out = jk_arena_push_zero(arena, JK_SIZEOF(*out));
+    JkSerializer s = {
+        .is_writing = 0,
+        .read_cursor = buffer.data,
+        .arena = arena,
+    };
+    jk_serialize_uint64_t(&s, &s.version);
+    jk_serialize_Assets(&s, out);
+    return out;
+}
+
 uint8_t *serialize(JkArena *arena, State *state) {
     uint8_t *data = jk_arena_pointer_current(arena);
     JkSerializer s = {
-        .version = VER_COUNT - 1,
+        .version = VERSION_COUNT - 1,
         .is_writing = 1,
-        .write_arena = arena,
+        .arena = arena,
     };
-    serialize_uint64_t(&s, &s.version);
-    serialize_State(&s, state);
+    jk_serialize_uint64_t(&s, &s.version);
+    jk_serialize_State(&s, state);
     return data;
 }
 
@@ -1417,8 +1441,8 @@ void deserialize(State *state, uint8_t *data) {
         .is_writing = 0,
         .read_cursor = data,
     };
-    serialize_uint64_t(&s, &s.version);
-    serialize_State(&s, state);
+    jk_serialize_uint64_t(&s, &s.version);
+    jk_serialize_State(&s, state);
 }
 
 static int64_t state_store(Environment *env) {
@@ -1453,8 +1477,7 @@ void render(JkContext *context, Environment *env) {
     NavRingArray nav_rings = {0};
     NavPoint start = {.distance_sqr = jk_f32_infinity.f32};
 
-    TextureArray textures;
-    JK_ARRAY_FROM_SPAN(textures, env->assets, env->assets->textures);
+    TextureArray textures = env->assets->textures;
 
     Recording *recording = (Recording *)env->record_arena.memory.data;
 
@@ -1575,10 +1598,8 @@ void render(JkContext *context, Environment *env) {
             JK_FLAG_SET(env->state.flags, FLAG_INITIALIZED, 0);
         }
 
-        JkVec2Array texcoords;
-        JK_ARRAY_FROM_SPAN(texcoords, env->assets, env->assets->texcoords);
-        ObjectArray objects;
-        JK_ARRAY_FROM_SPAN(objects, env->assets, env->assets->objects);
+        JkVec2Array texcoords = env->assets->texcoords;
+        ObjectArray objects = env->assets->objects;
 
         if (windmill_rotation.x == 88) {
             for (ObjectId object_id = {1}; object_id.i < objects.count; object_id.i++) {
@@ -1660,11 +1681,8 @@ void render(JkContext *context, Environment *env) {
                 continue;
             }
 
-            JkVec3Array vertices;
-            JK_ARRAY_FROM_SPAN(vertices, env->assets, object->vertices);
-
-            FaceArray faces;
-            JK_ARRAY_FROM_SPAN(faces, env->assets, object->faces);
+            JkVec3Array vertices = JK_ARRAY_FROM_SLICEI(env->assets->vertices, object->vertices);
+            FaceArray faces = JK_ARRAY_FROM_SLICEI(env->assets->faces, object->faces);
 
             JkMat4 world_from_local = object_compute_world_from_local(objects, object_id);
 
@@ -1701,7 +1719,7 @@ void render(JkContext *context, Environment *env) {
 
         jk_arena_scope_end(nav_triangle_transform_scope);
 
-        JK_ARRAY_FROM_ARENA_SCOPE(nav.triangles, build_navmesh_scope);
+        JK_ARRAY_FROM_ARENA_SCOPE(&nav.triangles, build_navmesh_scope);
 
         // Rasterize navigation triangles
         nav.contacts = jk_arena_push(
@@ -1715,7 +1733,7 @@ void render(JkContext *context, Environment *env) {
             nav_triangle_rasterize(&nav, nav.triangles.e + i);
         }
         NavContactArray nav_contacts_array;
-        JK_ARRAY_FROM_ARENA_SCOPE(nav_contacts_array, contacts_scope);
+        JK_ARRAY_FROM_ARENA_SCOPE(&nav_contacts_array, contacts_scope);
 
         // Remove invalid contacts
         for (int64_t i = 0; i < nav.dimensions.x * nav.dimensions.y; i++) {
@@ -1936,11 +1954,8 @@ void render(JkContext *context, Environment *env) {
 
             JkArenaScope object_scope = jk_arena_scope_begin(scratch0.arena);
 
-            JkVec3Array vertices;
-            JK_ARRAY_FROM_SPAN(vertices, env->assets, object->vertices);
-
-            FaceArray faces;
-            JK_ARRAY_FROM_SPAN(faces, env->assets, object->faces);
+            JkVec3Array vertices = JK_ARRAY_FROM_SLICEI(env->assets->vertices, object->vertices);
+            FaceArray faces = JK_ARRAY_FROM_SLICEI(env->assets->faces, object->faces);
 
             JkMat4 world_from_local = object_compute_world_from_local(objects, object_id);
             JkMat4 clip_from_local = jk_mat4_mul(clip_from_world, world_from_local);
@@ -2201,7 +2216,7 @@ void render(JkContext *context, Environment *env) {
                 *slot = node;
             }
             TriangleNodePtrArray triangles;
-            JK_ARRAY_FROM_ARENA_SCOPE(triangles, triangle_scope);
+            JK_ARRAY_FROM_ARENA_SCOPE(&triangles, triangle_scope);
             quicksort_triangle_node_ptrs(triangles);
 
             for (int64_t i = 0; i < triangles.count; i++) {
@@ -2277,13 +2292,12 @@ void render(JkContext *context, Environment *env) {
             nav_draw_rings(env, screen_from_ndc, clip_from_world, nav_color, start.ring);
 
             JkShapesRenderer renderer;
-            JkShapeArray shapes = (JkShapeArray){
-                .count = JK_ARRAY_COUNT(env->assets->shapes), .e = env->assets->shapes};
+            JkShapeArray shapes = JK_ARRAY_FROM_STATICI(env->bake->font.shapes);
             float pixels_per_unit = JK_MIN(input.dimensions.x, input.dimensions.y) / 64.0f;
             JkVec2 ui_dimensions =
                     jk_vec2_mul(1.0f / pixels_per_unit, jk_vec2_from_i32(input.dimensions));
             jk_shapes_renderer_init(
-                    &renderer, pixels_per_unit, env->assets, shapes, scratch0.arena);
+                    &renderer, pixels_per_unit, env->bake, shapes, scratch0.arena);
 
             float padding = 0.5f;
             float text_scale = 0.005f;
