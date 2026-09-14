@@ -1196,7 +1196,6 @@ int32_t jk_platform_entry_point(int32_t argc, char **argv) {
     JK_ARRAY_FROM_ARENA_SCOPE(&c->assets.objects, objects_scope);
 
     JkBuffer serialized_assets = serialize_assets(&arena, &c->assets);
-    jk_platform_file_write(JKS("graphics_assets"), serialized_assets);
 
     /* TODO: embed assets into release executable
     jk_platform_write_as_c_byte_array(jk_buffer_from_arena(&arena),
@@ -1208,6 +1207,10 @@ int32_t jk_platform_entry_point(int32_t argc, char **argv) {
     Bake *bake = jk_arena_push_zero(&bake_arena, sizeof(*bake));
 
     bake->latest_assets_hash = jk_buffer_hash(serialized_assets);
+
+    jk_platform_ensure_directory_exists("assets");
+    jk_platform_file_write(JK_FORMAT(&arena, jkfn("assets/"), jkfh(bake->latest_assets_hash, 8)),
+            serialized_assets);
 
     // Load font data
     JK_ARENA_SCOPE(&scratch_arena) {

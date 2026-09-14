@@ -1612,6 +1612,7 @@ void render(JkContext *context, Environment *env) {
 
         if (!JK_FLAG_GET(env->state.flags, FLAG_INITIALIZED)) {
             env->state.flags = JK_MASK(FLAG_INITIALIZED);
+            env->state.assets_hash = env->bake->latest_assets_hash;
             env->state.camera_yaw = 5 * JK_PI / 4;
             env->state.camera_pitch = 0;
             env->state.player_position = (JkVec3){0};

@@ -150,9 +150,10 @@ int32_t jk_platform_entry_point(int32_t argc, char **argv)
 {
     jk_platform_set_working_directory_to_executable_directory();
 
-    g.env.assets =
-            (Assets *)jk_platform_file_read_full(jk_arena_scratch_begin().arena, "graphics_assets")
-                    .data;
+    JkArena *arena = jk_arena_scratch_begin().arena;
+    g.env.bake = (Bake *)jk_platform_file_read_full(arena, "graphics_bake").data;
+    g.env.assets = deserialize_assets(arena, jk_platform_file_read(arena,
+                    JK_FORMAT(arena, jkfn("assets/"), jkfh(g.env.bake->latest_assets_hash, 8))));
 
     uint8_t *memory = mmap(NULL,
             DRAW_BUFFER_SIZE + Z_BUFFER_SIZE,
