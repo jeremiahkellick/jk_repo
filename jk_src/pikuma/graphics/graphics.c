@@ -1069,7 +1069,7 @@ static void triangle_fill(
 
     SampleInterpolants s_interpolants_row[SAMPLE_COUNT] = {0};
     PixelInterpolants p_interpolants_row = {0};
-    float deltas[2][SAMPLE_INTERPOLANT_COUNT + PIXEL_INTERPOLANT_COUNT] = {0};
+    float d[2][SAMPLE_INTERPOLANT_COUNT + PIXEL_INTERPOLANT_COUNT] = {0};
 
     JkF32x8 init_pos[2][SAMPLE_COUNT];
     for (int64_t axis_index = 0; axis_index < 2; axis_index++) {
@@ -1087,17 +1087,17 @@ static void triangle_fill(
         int64_t b = (i + 2) % 3;
         float cross = jk_vec2_cross(verts_2d[a], verts_2d[b]);
         barycentric_divisor += cross;
-        float x_delta = verts_2d[a].y - verts_2d[b].y;
-        float y_delta = verts_2d[b].x - verts_2d[a].x;
-        deltas[0][S_BARYCENTRIC_0 + i] = 8 * x_delta;
-        deltas[1][S_BARYCENTRIC_0 + i] = y_delta;
+        float dx = verts_2d[a].y - verts_2d[b].y;
+        float dy = verts_2d[b].x - verts_2d[a].x;
+        d[0][S_BARYCENTRIC_0 + i] = 8 * dx;
+        d[1][S_BARYCENTRIC_0 + i] = dy;
         JkF32x8 cross_wide = jk_f32x8_broadcast(cross);
-        JkF32x8 x_delta_wide = jk_f32x8_broadcast(x_delta);
-        JkF32x8 y_delta_wide = jk_f32x8_broadcast(y_delta);
+        JkF32x8 dx_wide = jk_f32x8_broadcast(dx);
+        JkF32x8 dy_wide = jk_f32x8_broadcast(dy);
         for (int64_t sample_index = 0; sample_index < SAMPLE_COUNT; sample_index++) {
             JkF32x8 coord =
-                    jk_f32x8_add(cross_wide, jk_f32x8_mul(x_delta_wide, init_pos[0][sample_index]));
-            coord = jk_f32x8_add(coord, jk_f32x8_mul(y_delta_wide, init_pos[1][sample_index]));
+                    jk_f32x8_add(cross_wide, jk_f32x8_mul(dx_wide, init_pos[0][sample_index]));
+            coord = jk_f32x8_add(coord, jk_f32x8_mul(dy_wide, init_pos[1][sample_index]));
             s_interpolants_row[sample_index].e[S_BARYCENTRIC_0 + i] = coord;
         }
     }
@@ -1105,15 +1105,15 @@ static void triangle_fill(
     JkF32x8 barycentric_divisor_wide = jk_f32x8_broadcast(barycentric_divisor);
     for (int64_t i = 0; i < 3; i++) {
         for (int64_t axis_index = 0; axis_index < 2; axis_index++) {
-            deltas[axis_index][S_BARYCENTRIC_0 + i] /= barycentric_divisor;
-            deltas[axis_index][S_Z] += deltas[axis_index][S_BARYCENTRIC_0 + i] * tri->v[i].z;
+            d[axis_index][S_BARYCENTRIC_0 + i] /= barycentric_divisor;
+            d[axis_index][S_Z] += d[axis_index][S_BARYCENTRIC_0 + i] * tri->v[i].z;
 
-            deltas[axis_index][SAMPLE_INTERPOLANT_COUNT + P_U] +=
-                    deltas[axis_index][S_BARYCENTRIC_0 + i] * tri->t[i].x;
-            deltas[axis_index][SAMPLE_INTERPOLANT_COUNT + P_V] +=
-                    deltas[axis_index][S_BARYCENTRIC_0 + i] * tri->t[i].y;
-            deltas[axis_index][SAMPLE_INTERPOLANT_COUNT + P_LIGHT] +=
-                    deltas[axis_index][S_BARYCENTRIC_0 + i] * tri->light[i];
+            d[axis_index][SAMPLE_INTERPOLANT_COUNT + P_U] +=
+                    d[axis_index][S_BARYCENTRIC_0 + i] * tri->t[i].x;
+            d[axis_index][SAMPLE_INTERPOLANT_COUNT + P_V] +=
+                    d[axis_index][S_BARYCENTRIC_0 + i] * tri->t[i].y;
+            d[axis_index][SAMPLE_INTERPOLANT_COUNT + P_LIGHT] +=
+                    d[axis_index][S_BARYCENTRIC_0 + i] * tri->light[i];
         }
         for (int64_t sample_index = 0; sample_index < SAMPLE_COUNT; sample_index++) {
             s_interpolants_row[sample_index].e[S_BARYCENTRIC_0 + i] =
@@ -1136,15 +1136,15 @@ static void triangle_fill(
     }
 
     float inv_deriv_z[2] = {
-        deltas[0][S_Z] / 8,
-        deltas[1][S_Z],
+        d[0][S_Z] / 8,
+        d[1][S_Z],
     };
 
     float inv_deriv[4]; // Usage: inv_deriv[2 * axis + tex_axis]
-    inv_deriv[0] = deltas[0][SAMPLE_INTERPOLANT_COUNT + P_U] / 8; // dU/dx
-    inv_deriv[1] = deltas[0][SAMPLE_INTERPOLANT_COUNT + P_V] / 8; // dV/dx
-    inv_deriv[2] = deltas[1][SAMPLE_INTERPOLANT_COUNT + P_U]; // dU/dy
-    inv_deriv[3] = deltas[1][SAMPLE_INTERPOLANT_COUNT + P_V]; // dV/dy
+    inv_deriv[0] = d[0][SAMPLE_INTERPOLANT_COUNT + P_U] / 8; // dU/dx
+    inv_deriv[1] = d[0][SAMPLE_INTERPOLANT_COUNT + P_V] / 8; // dV/dx
+    inv_deriv[2] = d[1][SAMPLE_INTERPOLANT_COUNT + P_U]; // dU/dy
+    inv_deriv[3] = d[1][SAMPLE_INTERPOLANT_COUNT + P_V]; // dV/dy
 
     for (int32_t y = bounds.min.y; y < bounds.max.y; y++) {
         PixelInterpolants p_interpolants = p_interpolants_row;
@@ -1294,25 +1294,25 @@ static void triangle_fill(
 
                 for (int64_t i = 0; i < SAMPLE_INTERPOLANT_COUNT; i++) {
                     s_interpolants->e[i] =
-                            jk_f32x8_add(s_interpolants->e[i], jk_f32x8_broadcast(deltas[0][i]));
+                            jk_f32x8_add(s_interpolants->e[i], jk_f32x8_broadcast(d[0][i]));
                 }
             }
 
             for (int64_t i = 0; i < PIXEL_INTERPOLANT_COUNT; i++) {
                 p_interpolants.e[i] = jk_f32x8_add(p_interpolants.e[i],
-                        jk_f32x8_broadcast(deltas[0][SAMPLE_INTERPOLANT_COUNT + i]));
+                        jk_f32x8_broadcast(d[0][SAMPLE_INTERPOLANT_COUNT + i]));
             }
         }
 
         for (int64_t sample_index = 0; sample_index < SAMPLE_COUNT; sample_index++) {
             for (int64_t i = 0; i < SAMPLE_INTERPOLANT_COUNT; i++) {
                 s_interpolants_row[sample_index].e[i] = jk_f32x8_add(
-                        s_interpolants_row[sample_index].e[i], jk_f32x8_broadcast(deltas[1][i]));
+                        s_interpolants_row[sample_index].e[i], jk_f32x8_broadcast(d[1][i]));
             }
         }
         for (int64_t i = 0; i < PIXEL_INTERPOLANT_COUNT; i++) {
             p_interpolants_row.e[i] = jk_f32x8_add(p_interpolants_row.e[i],
-                    jk_f32x8_broadcast(deltas[1][SAMPLE_INTERPOLANT_COUNT + i]));
+                    jk_f32x8_broadcast(d[1][SAMPLE_INTERPOLANT_COUNT + i]));
         }
     }
 }
