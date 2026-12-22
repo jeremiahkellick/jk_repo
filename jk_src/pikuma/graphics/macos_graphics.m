@@ -461,10 +461,6 @@ static CVReturn display_link_callback(CVDisplayLinkRef displayLink,
         self.drawableSize.width,
         self.drawableSize.height,
     };
-    if (1080 < window_dimensions.y) {
-        window_dimensions.x = 1080 * window_dimensions.x / window_dimensions.y;
-        window_dimensions.y = 1080;
-    }
     g.env.input.dimensions.x = JK_MAX(256, window_dimensions.x);
     g.env.input.dimensions.y = JK_MAX(256, window_dimensions.y);
 
