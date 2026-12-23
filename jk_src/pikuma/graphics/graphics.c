@@ -1220,6 +1220,18 @@ static void triangle_fill(
                             jk_f32x8_less_than(interpolants.e[I_LIGHT], jk_f32x8_broadcast(-0.25)));
                     for (int64_t i = 0; i < 3; i++) {
                         pixel_color.e[i] = jk_f32x8_mul(pixel_color.e[i], light);
+                    }
+
+                    JkF32x8 min_edge_dist = jk_f32x8_broadcast(jk_f32_infinity.f32);
+                    for (int64_t i = 0; i < 3; i++) {
+                        min_edge_dist =
+                                jk_f32x8_min(min_edge_dist, interpolants.e[I_EDGE_DIST_0 + i]);
+                    }
+                    JkF32x8 alpha = jk_f32x8_add(min_edge_dist, jk_f32x8_broadcast(0.5));
+                    alpha = jk_f32x8_mul(alpha, jk_f32x8_broadcast(255));
+                    JkF32x8 opaque = jk_f32x8_less_than(jk_f32x8_broadcast(252), alpha);
+
+                    for (int64_t i = 0; i < 4; i++) {
                         pixel_color.e[i] = jk_f32x8_max(pixel_color.e[i], jk_f32x8_broadcast(0));
                         pixel_color.e[i] = jk_f32x8_min(pixel_color.e[i], jk_f32x8_broadcast(255));
                     }
@@ -1229,12 +1241,15 @@ static void triangle_fill(
                             jk_i32x8_from_f32x8_truncate(pixel_color.e[1]), 8));
                     color_i32 = jk_i256_or(color_i32, JK_I256_SHIFT_LEFT_I32(
                             jk_i32x8_from_f32x8_truncate(pixel_color.e[2]), 16));
+                    color_i32 = jk_i256_or(color_i32, JK_I256_SHIFT_LEFT_I32(
+                            jk_i32x8_from_f32x8_truncate(pixel_color.e[3]), 24));
 
+                    JkF32x8 writeback = jk_f32x8_and(visible, opaque);
                     JkF32x8 color_buffer = jk_f32x8_load((float *)(env->draw_buffer + index));
                     jk_f32x8_store(env->z_buffer + index,
-                            jk_f32x8_blend(z_buffer, interpolants.e[I_Z], visible));
+                            jk_f32x8_blend(z_buffer, interpolants.e[I_Z], writeback));
                     jk_f32x8_store((float *)(env->draw_buffer + index), jk_f32x8_blend(
-                            color_buffer, jk_f32x8_from_i256_reinterpret(color_i32), visible));
+                            color_buffer, jk_f32x8_from_i256_reinterpret(color_i32), writeback));
                 }
             }
 
