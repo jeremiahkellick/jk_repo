@@ -55,6 +55,10 @@ typedef struct JkI256 {
     __m256i v;
 } JkI256;
 
+typedef struct JkI16x16 {
+    __m256i v;
+} JkI16x16;
+
 typedef struct JkF32x8 {
     __m256 v;
 } JkF32x8;
@@ -73,11 +77,27 @@ JK_PUBLIC JkI256 __jk_i256_shift_right_sign_fill_i32(JkI256 x, int32_t bit_count
 #define JK_I256_SHIFT_RIGHT_SIGN_FILL_I32(x, bit_count) \
     __jk_i256_shift_right_sign_fill_i32(x, bit_count)
 
+JK_PUBLIC JkI16x16 __jk_i16x16_shift_left(JkI16x16 x, int32_t bit_count);
+
+JK_PUBLIC JkI16x16 __jk_i16x16_shift_right_zero_fill(JkI16x16 x, int32_t bit_count);
+
+JK_PUBLIC JkI16x16 __jk_i16x16_shift_right_sign_fill(JkI16x16 x, int32_t bit_count);
+
+#define JK_I16X16_SHIFT_LEFT(x, bit_count) __jk_i16x16_shift_left(x, bit_count)
+
+#define JK_I16X16_SHIFT_RIGHT_ZERO_FILL(x, bit_count) \
+    __jk_i16x16_shift_right_zero_fill(x, bit_count)
+
+#define JK_I16X16_SHIFT_RIGHT_SIGN_FILL(x, bit_count) \
+    __jk_i16x16_shift_right_sign_fill(x, bit_count)
+
 #elif defined(__arm64__)
 
 #include <arm_neon.h>
 
 typedef int32x4x2_t JkI256;
+
+typedef int16x8x2_t JkI16x16;
 
 typedef float32x4x2_t JkF32x8;
 
@@ -95,6 +115,18 @@ typedef float32x4x2_t JkF32x8;
 #define JK_I256_SHIFT_RIGHT_SIGN_FILL_I32(x, bit_count) \
     (int32x4x2_t){vshrq_n_s32((x).val[0], bit_count), vshrq_n_s32((x).val[1], bit_count)}
 
+#define JK_I16X16_SHIFT_LEFT(x, bit_count) \
+    (int16x8x2_t){vshlq_n_s16((x).val[0], bit_count), vshlq_n_s16((x).val[1], bit_count)}
+
+#define JK_I16X16_SHIFT_RIGHT_ZERO_FILL(x, bit_count)                                     \
+    (int16x8x2_t){                                                                        \
+        vreinterpretq_s16_u16(vshrq_n_u16(vreinterpretq_u16_s16((x).val[0]), bit_count)), \
+        vreinterpretq_s16_u16(vshrq_n_u16(vreinterpretq_u16_s16((x).val[1]), bit_count)), \
+    }
+
+#define JK_I16X16_SHIFT_RIGHT_SIGN_FILL(x, bit_count) \
+    (int16x8x2_t){vshrq_n_s16((x).val[0], bit_count), vshrq_n_s16((x).val[1], bit_count)}
+
 // clang-format on
 
 #else
@@ -102,6 +134,10 @@ typedef float32x4x2_t JkF32x8;
 typedef struct JkI256 {
     int32_t v[8];
 } JkI256;
+
+typedef struct JkI16x16 {
+    int16_t v[16];
+} JkI16x16;
 
 typedef struct JkF32x8 {
     float v[8];
@@ -571,15 +607,77 @@ JK_PUBLIC JkI256 jk_i256_and(JkI256 a, JkI256 b);
 
 JK_PUBLIC JkI256 jk_i256_or(JkI256 a, JkI256 b);
 
-JK_PUBLIC JkI256 jk_i256_broadcast_i32(int32_t value);
+JK_PUBLIC JkI256 jk_i256_splat_i32(int32_t value);
 
 JK_PUBLIC JkI256 jk_i256_add_i32(JkI256 a, JkI256 b);
 
 JK_PUBLIC JkI256 jk_i256_sub_i32(JkI256 a, JkI256 b);
 
+JK_PUBLIC JkI16x16 jk_i16x16_zero(void);
+
+JK_PUBLIC JkI16x16 jk_i16x16_splat(int16_t value);
+
+JK_PUBLIC JkI16x16 jk_i16x16_splat_halves(int16_t lo, int16_t hi);
+
+JK_PUBLIC JkI16x16 jk_i16x16_splat_low(JkI16x16 x);
+
+JK_PUBLIC JkI16x16 jk_i16x16_splat_high(JkI16x16 x);
+
+JK_PUBLIC JkI16x16 jk_i16x16_zero_high(JkI16x16 x);
+
+JK_PUBLIC JkI16x16 jk_i16x16_load(void *pointer);
+
+JK_PUBLIC void jk_i16x16_store(void *pointer, JkI16x16 x);
+
+JK_PUBLIC JkI16x16 jk_i16x16_add(JkI16x16 a, JkI16x16 b);
+
+JK_PUBLIC JkI16x16 jk_i16x16_add_sat(JkI16x16 a, JkI16x16 b);
+
+JK_PUBLIC JkI16x16 jk_i16x16_sub(JkI16x16 a, JkI16x16 b);
+
+JK_PUBLIC JkI16x16 jk_i16x16_sub_sat(JkI16x16 a, JkI16x16 b);
+
+JK_PUBLIC JkI16x16 jk_i16x16_mul(JkI16x16 a, JkI16x16 b);
+
+// Computes round((a * b) / 2^15). Note: on (-32768 * -32768), ARM NEON saturates to 32767 while
+// x86_64 AVX2 wraps to -32768. Bit-identical for all other inputs.
+JK_PUBLIC JkI16x16 jk_i16x16_mul_q15(JkI16x16 a, JkI16x16 b);
+
+JK_PUBLIC JkI16x16 jk_i16x16_min(JkI16x16 a, JkI16x16 b);
+
+JK_PUBLIC JkI16x16 jk_i16x16_max(JkI16x16 a, JkI16x16 b);
+
+JK_PUBLIC JkI16x16 jk_i16x16_abs(JkI16x16 x);
+
+JK_PUBLIC JkI16x16 jk_i16x16_and(JkI16x16 a, JkI16x16 b);
+
+JK_PUBLIC JkI16x16 jk_i16x16_or(JkI16x16 a, JkI16x16 b);
+
+// ~a & b
+JK_PUBLIC JkI16x16 jk_i16x16_andnot(JkI16x16 a, JkI16x16 b);
+
+JK_PUBLIC JkI16x16 jk_i16x16_equal(JkI16x16 a, JkI16x16 b);
+
+JK_PUBLIC JkI16x16 jk_i16x16_less_than(JkI16x16 a, JkI16x16 b);
+
+JK_PUBLIC JkI16x16 jk_i16x16_to_mask(JkI16x16 x);
+
+JK_PUBLIC JkI16x16 jk_i16x16_blend(JkI16x16 false_value, JkI16x16 true_value, JkI16x16 mask);
+
+JK_PUBLIC b32 jk_i16x16_any(JkI16x16 x);
+
+JK_PUBLIC b32 jk_i16x16_all(JkI16x16 x);
+
+// Packs 8 signed 32-bit lanes with saturation to int16 and duplicates into both halves [lo, lo]
+JK_PUBLIC JkI16x16 jk_i16x16_from_i32x8_sat(JkI256 x);
+
+JK_PUBLIC JkI16x16 jk_i16x16_from_i256_reinterpret(JkI256 x);
+
+JK_PUBLIC JkI256 jk_i256_from_i16x16_reinterpret(JkI16x16 x);
+
 JK_PUBLIC JkF32x8 jk_f32x8_zero(void);
 
-JK_PUBLIC JkF32x8 jk_f32x8_broadcast(float value);
+JK_PUBLIC JkF32x8 jk_f32x8_splat(float value);
 
 JK_PUBLIC JkF32x8 jk_f32x8_load(void *pointer);
 

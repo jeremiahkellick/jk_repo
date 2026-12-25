@@ -87,7 +87,7 @@ JK_PUBLIC JkI256 jk_i256_or(JkI256 a, JkI256 b) {
     return (JkI256){_mm256_or_si256(a.v, b.v)};
 }
 
-JK_PUBLIC JkI256 jk_i256_broadcast_i32(int32_t value) {
+JK_PUBLIC JkI256 jk_i256_splat_i32(int32_t value) {
     return (JkI256){_mm256_set1_epi32(value)};
 }
 
@@ -111,11 +111,144 @@ JK_PUBLIC JkI256 __jk_i256_shift_right_sign_fill_i32(JkI256 x, int32_t bit_count
     return (JkI256){_mm256_srai_epi32(x.v, bit_count)};
 }
 
+JK_PUBLIC JkI16x16 jk_i16x16_zero(void) {
+    return (JkI16x16){_mm256_setzero_si256()};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_splat(int16_t value) {
+    return (JkI16x16){_mm256_set1_epi16(value)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_splat_halves(int16_t lo, int16_t hi) {
+    return (JkI16x16){_mm256_set_epi16(
+            hi, hi, hi, hi, hi, hi, hi, hi, lo, lo, lo, lo, lo, lo, lo, lo)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_splat_low(JkI16x16 x) {
+    return (JkI16x16){_mm256_permute2x128_si256(x.v, x.v, 0x00)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_splat_high(JkI16x16 x) {
+    return (JkI16x16){_mm256_permute2x128_si256(x.v, x.v, 0x11)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_zero_high(JkI16x16 x) {
+    return (JkI16x16){_mm256_zextsi128_si256(_mm256_castsi256_si128(x.v))};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_load(void *pointer) {
+    return (JkI16x16){_mm256_loadu_si256(pointer)};
+}
+
+JK_PUBLIC void jk_i16x16_store(void *pointer, JkI16x16 x) {
+    _mm256_storeu_si256(pointer, x.v);
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_add(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_add_epi16(a.v, b.v)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_add_sat(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_adds_epi16(a.v, b.v)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_sub(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_sub_epi16(a.v, b.v)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_sub_sat(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_subs_epi16(a.v, b.v)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_mul(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_mullo_epi16(a.v, b.v)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_mul_q15(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_mulhrs_epi16(a.v, b.v)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_min(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_min_epi16(a.v, b.v)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_max(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_max_epi16(a.v, b.v)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_abs(JkI16x16 x) {
+    return (JkI16x16){_mm256_abs_epi16(x.v)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_and(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_and_si256(a.v, b.v)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_or(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_or_si256(a.v, b.v)};
+}
+
+// ~a & b
+JK_PUBLIC JkI16x16 jk_i16x16_andnot(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_andnot_si256(a.v, b.v)};
+}
+
+JK_PUBLIC JkI16x16 __jk_i16x16_shift_left(JkI16x16 x, int32_t bit_count) {
+    return (JkI16x16){_mm256_slli_epi16(x.v, bit_count)};
+}
+
+JK_PUBLIC JkI16x16 __jk_i16x16_shift_right_zero_fill(JkI16x16 x, int32_t bit_count) {
+    return (JkI16x16){_mm256_srli_epi16(x.v, bit_count)};
+}
+
+JK_PUBLIC JkI16x16 __jk_i16x16_shift_right_sign_fill(JkI16x16 x, int32_t bit_count) {
+    return (JkI16x16){_mm256_srai_epi16(x.v, bit_count)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_equal(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_cmpeq_epi16(a.v, b.v)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_less_than(JkI16x16 a, JkI16x16 b) {
+    return (JkI16x16){_mm256_cmpgt_epi16(b.v, a.v)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_to_mask(JkI16x16 x) {
+    return (JkI16x16){_mm256_srai_epi16(x.v, 15)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_blend(JkI16x16 false_value, JkI16x16 true_value, JkI16x16 mask) {
+    return (JkI16x16){_mm256_blendv_epi8(false_value.v, true_value.v, mask.v)};
+}
+
+JK_PUBLIC b32 jk_i16x16_any(JkI16x16 x) {
+    return !_mm256_testz_si256(x.v, x.v);
+}
+
+JK_PUBLIC b32 jk_i16x16_all(JkI16x16 x) {
+    return _mm256_testc_si256(x.v, _mm256_set1_epi32(-1));
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_from_i32x8_sat(JkI256 x) {
+    __m128i lo = _mm256_castsi256_si128(x.v);
+    __m128i hi = _mm256_extracti128_si256(x.v, 1);
+    __m128i packed = _mm_packs_epi32(lo, hi);
+    return (JkI16x16){_mm256_inserti128_si256(_mm256_castsi128_si256(packed), packed, 1)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_from_i256_reinterpret(JkI256 x) {
+    return (JkI16x16){x.v};
+}
+
+JK_PUBLIC JkI256 jk_i256_from_i16x16_reinterpret(JkI16x16 x) {
+    return (JkI256){x.v};
+}
+
 JK_PUBLIC JkF32x8 jk_f32x8_zero(void) {
     return (JkF32x8){_mm256_setzero_ps()};
 }
 
-JK_PUBLIC JkF32x8 jk_f32x8_broadcast(float value) {
+JK_PUBLIC JkF32x8 jk_f32x8_splat(float value) {
     return (JkF32x8){_mm256_set1_ps(value)};
 }
 
@@ -267,7 +400,7 @@ JK_PUBLIC JkI256 jk_i256_or(JkI256 a, JkI256 b) {
     return (int32x4x2_t){vorrq_s32(a.val[0], b.val[0]), vorrq_s32(a.val[1], b.val[1])};
 }
 
-JK_PUBLIC JkI256 jk_i256_broadcast_i32(int32_t value) {
+JK_PUBLIC JkI256 jk_i256_splat_i32(int32_t value) {
     return (int32x4x2_t){vdupq_n_s32(value), vdupq_n_s32(value)};
 }
 
@@ -279,11 +412,140 @@ JK_PUBLIC JkI256 jk_i256_sub_i32(JkI256 a, JkI256 b) {
     return (int32x4x2_t){vsubq_s32(a.val[0], b.val[0]), vsubq_s32(a.val[1], b.val[1])};
 }
 
+JK_PUBLIC JkI16x16 jk_i16x16_zero(void) {
+    return (int16x8x2_t){vdupq_n_s16(0), vdupq_n_s16(0)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_splat(int16_t value) {
+    return (int16x8x2_t){vdupq_n_s16(value), vdupq_n_s16(value)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_splat_halves(int16_t lo, int16_t hi) {
+    return (int16x8x2_t){vdupq_n_s16(lo), vdupq_n_s16(hi)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_splat_low(JkI16x16 x) {
+    return (int16x8x2_t){x.val[0], x.val[0]};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_splat_high(JkI16x16 x) {
+    return (int16x8x2_t){x.val[1], x.val[1]};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_zero_high(JkI16x16 x) {
+    return (int16x8x2_t){x.val[0], vdupq_n_s16(0)};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_load(void *pointer) {
+    return vld1q_s16_x2(pointer);
+}
+
+JK_PUBLIC void jk_i16x16_store(void *pointer, JkI16x16 x) {
+    vst1q_s16_x2(pointer, x);
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_add(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){vaddq_s16(a.val[0], b.val[0]), vaddq_s16(a.val[1], b.val[1])};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_add_sat(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){vqaddq_s16(a.val[0], b.val[0]), vqaddq_s16(a.val[1], b.val[1])};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_sub(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){vsubq_s16(a.val[0], b.val[0]), vsubq_s16(a.val[1], b.val[1])};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_sub_sat(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){vqsubq_s16(a.val[0], b.val[0]), vqsubq_s16(a.val[1], b.val[1])};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_mul(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){vmulq_s16(a.val[0], b.val[0]), vmulq_s16(a.val[1], b.val[1])};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_mul_q15(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){vqrdmulhq_s16(a.val[0], b.val[0]), vqrdmulhq_s16(a.val[1], b.val[1])};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_min(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){vminq_s16(a.val[0], b.val[0]), vminq_s16(a.val[1], b.val[1])};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_max(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){vmaxq_s16(a.val[0], b.val[0]), vmaxq_s16(a.val[1], b.val[1])};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_abs(JkI16x16 x) {
+    return (int16x8x2_t){vabsq_s16(x.val[0]), vabsq_s16(x.val[1])};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_and(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){vandq_s16(a.val[0], b.val[0]), vandq_s16(a.val[1], b.val[1])};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_or(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){vorrq_s16(a.val[0], b.val[0]), vorrq_s16(a.val[1], b.val[1])};
+}
+
+// ~a & b
+JK_PUBLIC JkI16x16 jk_i16x16_andnot(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){vbicq_s16(b.val[0], a.val[0]), vbicq_s16(b.val[1], a.val[1])};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_equal(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){
+        vreinterpretq_s16_u16(vceqq_s16(a.val[0], b.val[0])),
+        vreinterpretq_s16_u16(vceqq_s16(a.val[1], b.val[1])),
+    };
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_less_than(JkI16x16 a, JkI16x16 b) {
+    return (int16x8x2_t){
+        vreinterpretq_s16_u16(vcltq_s16(a.val[0], b.val[0])),
+        vreinterpretq_s16_u16(vcltq_s16(a.val[1], b.val[1])),
+    };
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_to_mask(JkI16x16 x) {
+    return JK_I16X16_SHIFT_RIGHT_SIGN_FILL(x, 15);
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_blend(JkI16x16 false_value, JkI16x16 true_value, JkI16x16 mask) {
+    return (int16x8x2_t){
+        vbslq_s16(vreinterpretq_u16_s16(mask.val[0]), true_value.val[0], false_value.val[0]),
+        vbslq_s16(vreinterpretq_u16_s16(mask.val[1]), true_value.val[1], false_value.val[1]),
+    };
+}
+
+JK_PUBLIC b32 jk_i16x16_any(JkI16x16 x) {
+    return vmaxvq_u16(vreinterpretq_u16_s16(x.val[0]))
+            | vmaxvq_u16(vreinterpretq_u16_s16(x.val[1]));
+}
+
+JK_PUBLIC b32 jk_i16x16_all(JkI16x16 x) {
+    return vminvq_u16(vreinterpretq_u16_s16(x.val[0]))
+            && vminvq_u16(vreinterpretq_u16_s16(x.val[1]));
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_from_i32x8_sat(JkI256 x) {
+    int16x8_t packed = vcombine_s16(vqmovn_s32(x.val[0]), vqmovn_s32(x.val[1]));
+    return (int16x8x2_t){packed, packed};
+}
+
+JK_PUBLIC JkI16x16 jk_i16x16_from_i256_reinterpret(JkI256 x) {
+    return (int16x8x2_t){vreinterpretq_s16_s32(x.val[0]), vreinterpretq_s16_s32(x.val[1])};
+}
+
+JK_PUBLIC JkI256 jk_i256_from_i16x16_reinterpret(JkI16x16 x) {
+    return (int32x4x2_t){vreinterpretq_s32_s16(x.val[0]), vreinterpretq_s32_s16(x.val[1])};
+}
+
 JK_PUBLIC JkF32x8 jk_f32x8_zero(void) {
     return (float32x4x2_t){vdupq_n_f32(0), vdupq_n_f32(0)};
 }
 
-JK_PUBLIC JkF32x8 jk_f32x8_broadcast(float value) {
+JK_PUBLIC JkF32x8 jk_f32x8_splat(float value) {
     return (float32x4x2_t){vdupq_n_f32(value), vdupq_n_f32(value)};
 }
 
@@ -1471,7 +1733,7 @@ JK_PUBLIC float jk_f32_remap_clamped(
 
 JK_PUBLIC JkF32x8 jk_f32x8_lerp(JkF32x8 a, JkF32x8 b, JkF32x8 t) {
     return jk_f32x8_add(
-            jk_f32x8_mul(jk_f32x8_sub(jk_f32x8_broadcast(1), t), a), jk_f32x8_mul(t, b));
+            jk_f32x8_mul(jk_f32x8_sub(jk_f32x8_splat(1), t), a), jk_f32x8_mul(t, b));
 }
 
 // ---- SIMD end ---------------------------------------------------------------

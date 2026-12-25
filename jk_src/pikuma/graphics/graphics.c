@@ -1002,7 +1002,7 @@ static JkF32x8 channel_extract(JkI256 color, int32_t channel_index) {
     default: {
     } break;
     }
-    return jk_f32x8_from_i32x8(jk_i256_and(color, jk_i256_broadcast_i32(0xff)));
+    return jk_f32x8_from_i32x8(jk_i256_and(color, jk_i256_splat_i32(0xff)));
 }
 
 static JkF32x8 bilerp(JkI256 *colors, int32_t channel_index, JkF32x8 xfrac, JkF32x8 yfrac) {
@@ -1015,17 +1015,17 @@ static JkF32x8 bilerp(JkI256 *colors, int32_t channel_index, JkF32x8 xfrac, JkF3
     return jk_f32x8_lerp(top, bottom, yfrac);
 }
 
-static ColorF32x8x4 color_broadcast(JkColor color) {
+static ColorF32x8x4 color_splat(JkColor color) {
     ColorF32x8x4 result;
     for (int64_t i = 0; i < 4; i++) {
-        result.e[i] = jk_f32x8_broadcast(color.v[i]);
+        result.e[i] = jk_f32x8_splat(color.v[i]);
     }
-    result.e[3] = jk_f32x8_div(result.e[3], jk_f32x8_broadcast(255));
+    result.e[3] = jk_f32x8_div(result.e[3], jk_f32x8_splat(255));
     return result;
 }
 
 static void color_blend(ColorF32x8x4 *fg, ColorF32x8x4 bg) {
-    JkF32x8 complement = jk_f32x8_sub(jk_f32x8_broadcast(1), fg->e[3]);
+    JkF32x8 complement = jk_f32x8_sub(jk_f32x8_splat(1), fg->e[3]);
     fg->e[3] = jk_f32x8_add(fg->e[3], jk_f32x8_mul(bg.e[3], complement));
     for (int64_t i = 0; i < 3; i++) {
         fg->e[i] = jk_f32x8_add(fg->e[i], jk_f32x8_mul(jk_f32x8_mul(bg.e[i], bg.e[3]), complement));
@@ -1043,10 +1043,10 @@ static void triangle_fill(
     }
     bounds.min.x &= ~(8 - 1);
 
-    ColorF32x8x4 bg = color_broadcast(texture->bg);
+    ColorF32x8x4 bg = color_splat(texture->bg);
     ColorF32x8x4 colors[4];
     for (int64_t i = 0; i < 4; i++) {
-        colors[i] = color_broadcast(texture->colors[i]);
+        colors[i] = color_splat(texture->colors[i]);
     }
 
     JkVec2 verts_2d[3];
@@ -1059,7 +1059,7 @@ static void triangle_fill(
 
     JkF32x8 init_pos[2];
     for (int64_t axis_index = 0; axis_index < 2; axis_index++) {
-      init_pos[axis_index] = jk_f32x8_add(jk_f32x8_broadcast(bounds.min.v[axis_index]),
+      init_pos[axis_index] = jk_f32x8_add(jk_f32x8_splat(bounds.min.v[axis_index]),
               jk_f32x8_load(lane_offsets[axis_index]));
     }
 
@@ -1075,21 +1075,21 @@ static void triangle_fill(
 
         float dx = verts_2d[a].y - verts_2d[b].y;
         float dy = verts_2d[b].x - verts_2d[a].x;
-        JkF32x8 dx_wide = jk_f32x8_broadcast(dx);
-        JkF32x8 dy_wide = jk_f32x8_broadcast(dy);
-        JkF32x8 coord = jk_f32x8_add(jk_f32x8_broadcast(cross), jk_f32x8_mul(dx_wide, init_pos[0]));
+        JkF32x8 dx_wide = jk_f32x8_splat(dx);
+        JkF32x8 dy_wide = jk_f32x8_splat(dy);
+        JkF32x8 coord = jk_f32x8_add(jk_f32x8_splat(cross), jk_f32x8_mul(dx_wide, init_pos[0]));
         coord = jk_f32x8_add(coord, jk_f32x8_mul(dy_wide, init_pos[1]));
         barys[i] = coord;
         dbarys[0][i] = 8 * dx;
         dbarys[1][i] = dy;
 
         interpolants_row.e[I_EDGE_DIST_0 + i] =
-            jk_f32x8_div(coord, jk_f32x8_broadcast(edge_length));
+            jk_f32x8_div(coord, jk_f32x8_splat(edge_length));
         d[0][I_EDGE_DIST_0 + i] = 8 * (dx / edge_length);
         d[1][I_EDGE_DIST_0 + i] = dy / edge_length;
     }
 
-    JkF32x8 barycentric_divisor_wide = jk_f32x8_broadcast(barys_divisor);
+    JkF32x8 barycentric_divisor_wide = jk_f32x8_splat(barys_divisor);
     for (int64_t i = 0; i < 3; i++) {
         for (int64_t axis_index = 0; axis_index < 2; axis_index++) {
             dbarys[axis_index][i] /= barys_divisor;
@@ -1101,13 +1101,13 @@ static void triangle_fill(
         }
         barys[i] = jk_f32x8_div(barys[i], barycentric_divisor_wide);
         interpolants_row.e[I_Z] = jk_f32x8_add(interpolants_row.e[I_Z],
-                    jk_f32x8_mul(barys[i], jk_f32x8_broadcast(tri->v[i].z)));
+                    jk_f32x8_mul(barys[i], jk_f32x8_splat(tri->v[i].z)));
         interpolants_row.e[I_U] = jk_f32x8_add(interpolants_row.e[I_U],
-                jk_f32x8_mul(barys[i], jk_f32x8_broadcast(tri->t[i].x)));
+                jk_f32x8_mul(barys[i], jk_f32x8_splat(tri->t[i].x)));
         interpolants_row.e[I_V] = jk_f32x8_add(interpolants_row.e[I_V],
-                jk_f32x8_mul(barys[i], jk_f32x8_broadcast(tri->t[i].y)));
+                jk_f32x8_mul(barys[i], jk_f32x8_splat(tri->t[i].y)));
         interpolants_row.e[I_LIGHT] = jk_f32x8_add(interpolants_row.e[I_LIGHT],
-                jk_f32x8_mul(barys[i], jk_f32x8_broadcast(tri->light[i])));
+                jk_f32x8_mul(barys[i], jk_f32x8_splat(tri->light[i])));
     }
 
     float inv_deriv_z[2] = {d[0][I_Z] / 8, d[1][I_Z]};
@@ -1120,7 +1120,7 @@ static void triangle_fill(
     for (int32_t y = bounds.min.y; y < bounds.max.y; y++) {
         Interpolants interpolants = interpolants_row;
         for (int32_t x = bounds.min.x; x < bounds.max.x; x += 8) {
-            ColorF32x8x4 pixel_color = color_broadcast((JkColor){0});
+            ColorF32x8x4 pixel_color = color_splat((JkColor){0});
             JkF32x8 pixel_z = interpolants.e[I_Z];
             JkF32x8 outside_triangle = jk_f32x8_to_mask(jk_f32x8_or(interpolants.e[I_EDGE_DIST_0],
                     jk_f32x8_or(interpolants.e[I_EDGE_DIST_1], interpolants.e[I_EDGE_DIST_2])));
@@ -1131,7 +1131,7 @@ static void triangle_fill(
                 JkF32x8 visible = jk_f32x8_andnot(outside_triangle, in_front);
                 if (jk_f32x8_any(visible)) {
                     if (texture->channel_count) {
-                        JkF32x8 inv_z = jk_f32x8_div(jk_f32x8_broadcast(1), pixel_z);
+                        JkF32x8 inv_z = jk_f32x8_div(jk_f32x8_splat(1), pixel_z);
 
                         JkF32x8 uv[2];
                         JkF32x8 frac[2];
@@ -1139,33 +1139,33 @@ static void triangle_fill(
                         for (int32_t axis = 0; axis < 2; axis++) {
                             uv[axis] = jk_f32x8_sub(
                                     jk_f32x8_mul(interpolants.e[I_U + axis], inv_z),
-                                    jk_f32x8_broadcast(0.5f / TEXTURE_SIDE_LENGTH));
+                                    jk_f32x8_splat(0.5f / TEXTURE_SIDE_LENGTH));
 
                             JkF32x8 tex = jk_f32x8_mul(
-                                    jk_f32x8_broadcast(TEXTURE_SIDE_LENGTH),
+                                    jk_f32x8_splat(TEXTURE_SIDE_LENGTH),
                                     jk_f32x8_sub(uv[axis], jk_f32x8_floor(uv[axis])));
                             frac[axis] = jk_f32x8_sub(tex, jk_f32x8_floor(tex));
                             coords[axis][0] = jk_i256_and(jk_i32x8_from_f32x8_truncate(tex),
-                                    jk_i256_broadcast_i32(TEXTURE_MASK));
+                                    jk_i256_splat_i32(TEXTURE_MASK));
                             coords[axis][1] = jk_i256_and(jk_i256_add_i32(coords[axis][0],
-                                                                  jk_i256_broadcast_i32(1)),
-                                    jk_i256_broadcast_i32(TEXTURE_MASK));
+                                                                  jk_i256_splat_i32(1)),
+                                    jk_i256_splat_i32(TEXTURE_MASK));
                         }
 
-                        JkF32x8 pixel_size = jk_f32x8_broadcast(0);
+                        JkF32x8 pixel_size = jk_f32x8_splat(0);
                         for (int32_t axis = 0; axis < 2; axis++) {
                             for (int32_t tex_axis = 0; tex_axis < 2; tex_axis++) {
                                 JkF32x8 dUV =
-                                        jk_f32x8_broadcast(inv_deriv[2 * axis + tex_axis]);
-                                JkF32x8 dZ = jk_f32x8_broadcast(inv_deriv_z[axis]);
+                                        jk_f32x8_splat(inv_deriv[2 * axis + tex_axis]);
+                                JkF32x8 dZ = jk_f32x8_splat(inv_deriv_z[axis]);
                                 JkF32x8 deriv = jk_f32x8_mul(inv_z,
                                         jk_f32x8_sub(dUV, jk_f32x8_mul(uv[tex_axis], dZ)));
                                 pixel_size = jk_f32x8_add(pixel_size, jk_f32x8_abs(deriv));
                             }
                         }
-                        pixel_size = jk_f32x8_mul(pixel_size, jk_f32x8_broadcast(0.5));
+                        pixel_size = jk_f32x8_mul(pixel_size, jk_f32x8_splat(0.5));
                         pixel_size = jk_f32x8_min(pixel_size,
-                                jk_f32x8_broadcast(18.4f / TEXTURE_SIDE_LENGTH));
+                                jk_f32x8_splat(18.4f / TEXTURE_SIDE_LENGTH));
 
                         JkI256 dist[4];
                         for (int32_t row_i = 0; row_i < 2; row_i++) {
@@ -1180,32 +1180,32 @@ static void triangle_fill(
 
                         for (int64_t channel_index = 0;
                                 jk_f32x8_any(jk_f32x8_less_than(
-                                        pixel_color.e[3], jk_f32x8_broadcast(1)))
+                                        pixel_color.e[3], jk_f32x8_splat(1)))
                                 && channel_index < texture->channel_count;
                                 channel_index++) {
                             JkF32x8 distance =
                                     bilerp(dist, channel_index, frac[0], frac[1]);
                             JkF32x8 dir = jk_f32x8_sub(
-                                    jk_f32x8_mul(jk_f32x8_broadcast(2.0f / 255), distance),
-                                    jk_f32x8_broadcast(1));
+                                    jk_f32x8_mul(jk_f32x8_splat(2.0f / 255), distance),
+                                    jk_f32x8_splat(1));
                             JkF32x8 spread_pixels = jk_f32x8_mul(
-                                    jk_f32x8_broadcast(SDF_SPREAD / TEXTURE_SIDE_LENGTH),
+                                    jk_f32x8_splat(SDF_SPREAD / TEXTURE_SIDE_LENGTH),
                                     jk_f32x8_reciprocal_approx(pixel_size));
 
-                            JkF32x8 coverage = jk_f32x8_add(jk_f32x8_broadcast(0.5),
+                            JkF32x8 coverage = jk_f32x8_add(jk_f32x8_splat(0.5),
                                     jk_f32x8_mul(dir, spread_pixels));
-                            coverage = jk_f32x8_max(coverage, jk_f32x8_broadcast(0));
-                            coverage = jk_f32x8_min(coverage, jk_f32x8_broadcast(1));
+                            coverage = jk_f32x8_max(coverage, jk_f32x8_splat(0));
+                            coverage = jk_f32x8_min(coverage, jk_f32x8_splat(1));
                             ColorF32x8x4 color = colors[channel_index];
                             color.e[3] = jk_f32x8_mul(color.e[3], coverage);
                             color_blend(&pixel_color, color);
                         }
                         if (jk_f32x8_any(jk_f32x8_less_than(
-                                    pixel_color.e[3], jk_f32x8_broadcast(1)))) {
+                                    pixel_color.e[3], jk_f32x8_splat(1)))) {
                             color_blend(&pixel_color, bg);
                         }
                         if (jk_f32x8_any(jk_f32x8_less_than(
-                                    pixel_color.e[3], jk_f32x8_broadcast(0.95)))) {
+                                    pixel_color.e[3], jk_f32x8_splat(0.95)))) {
                             JkF32x8 inv = jk_f32x8_reciprocal_approx(pixel_color.e[3]);
                             for (int64_t i = 0; i < 3; i++) {
                                 pixel_color.e[i] = jk_f32x8_mul(pixel_color.e[i], inv);
@@ -1214,26 +1214,26 @@ static void triangle_fill(
                     } else {
                         pixel_color = bg;
                     }
-                    JkF32x8 light = jk_f32x8_blend(jk_f32x8_broadcast(1), jk_f32x8_broadcast(1.05),
-                            jk_f32x8_less_than(jk_f32x8_broadcast(0.65), interpolants.e[I_LIGHT]));
-                    light = jk_f32x8_blend(light, jk_f32x8_broadcast(0.92),
-                            jk_f32x8_less_than(interpolants.e[I_LIGHT], jk_f32x8_broadcast(-0.25)));
+                    JkF32x8 light = jk_f32x8_blend(jk_f32x8_splat(1), jk_f32x8_splat(1.05),
+                            jk_f32x8_less_than(jk_f32x8_splat(0.65), interpolants.e[I_LIGHT]));
+                    light = jk_f32x8_blend(light, jk_f32x8_splat(0.92),
+                            jk_f32x8_less_than(interpolants.e[I_LIGHT], jk_f32x8_splat(-0.25)));
                     for (int64_t i = 0; i < 3; i++) {
                         pixel_color.e[i] = jk_f32x8_mul(pixel_color.e[i], light);
                     }
 
-                    JkF32x8 min_edge_dist = jk_f32x8_broadcast(jk_f32_infinity.f32);
+                    JkF32x8 min_edge_dist = jk_f32x8_splat(jk_f32_infinity.f32);
                     for (int64_t i = 0; i < 3; i++) {
                         min_edge_dist =
                                 jk_f32x8_min(min_edge_dist, interpolants.e[I_EDGE_DIST_0 + i]);
                     }
-                    JkF32x8 alpha = jk_f32x8_add(min_edge_dist, jk_f32x8_broadcast(0.5));
-                    alpha = jk_f32x8_mul(alpha, jk_f32x8_broadcast(255));
-                    JkF32x8 opaque = jk_f32x8_less_than(jk_f32x8_broadcast(252), alpha);
+                    JkF32x8 alpha = jk_f32x8_add(min_edge_dist, jk_f32x8_splat(0.5));
+                    alpha = jk_f32x8_mul(alpha, jk_f32x8_splat(255));
+                    JkF32x8 opaque = jk_f32x8_less_than(jk_f32x8_splat(252), alpha);
 
                     for (int64_t i = 0; i < 4; i++) {
-                        pixel_color.e[i] = jk_f32x8_max(pixel_color.e[i], jk_f32x8_broadcast(0));
-                        pixel_color.e[i] = jk_f32x8_min(pixel_color.e[i], jk_f32x8_broadcast(255));
+                        pixel_color.e[i] = jk_f32x8_max(pixel_color.e[i], jk_f32x8_splat(0));
+                        pixel_color.e[i] = jk_f32x8_min(pixel_color.e[i], jk_f32x8_splat(255));
                     }
 
                     JkI256 color_i32 = jk_i32x8_from_f32x8_truncate(pixel_color.e[0]);
@@ -1254,13 +1254,13 @@ static void triangle_fill(
             }
 
             for (int64_t i = 0; i < INTERPOLANT_COUNT; i++) {
-                interpolants.e[i] = jk_f32x8_add(interpolants.e[i], jk_f32x8_broadcast(d[0][i]));
+                interpolants.e[i] = jk_f32x8_add(interpolants.e[i], jk_f32x8_splat(d[0][i]));
             }
         }
 
         for (int64_t i = 0; i < INTERPOLANT_COUNT; i++) {
             interpolants_row.e[i] =
-                    jk_f32x8_add(interpolants_row.e[i], jk_f32x8_broadcast(d[1][i]));
+                    jk_f32x8_add(interpolants_row.e[i], jk_f32x8_splat(d[1][i]));
         }
     }
 }
@@ -2130,7 +2130,7 @@ void render(JkContext *context, Environment *env) {
 
     jk_channel_sync();
 
-    JkI256 bg = jk_i256_broadcast_i32(*(int32_t *)&bg_color);
+    JkI256 bg = jk_i256_splat_i32(*(int32_t *)&bg_color);
 
     {
         JkIntRect tiles_rect = tiles_rect_shared;

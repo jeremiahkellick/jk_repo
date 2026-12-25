@@ -30,6 +30,18 @@ extern __m128 _mm_set_ss(float _A);
 extern float _mm_cvtss_f32(__m128 _A);
 extern __m128 _mm_sqrt_ss(__m128 _A);
 
+typedef union __declspec(intrin_type) __declspec(align(16)) __m128i {
+    __int8              m128i_i8[16];
+    __int16             m128i_i16[8];
+    __int32             m128i_i32[4];
+    __int64             m128i_i64[2];
+    unsigned __int8     m128i_u8[16];
+    unsigned __int16    m128i_u16[8];
+    unsigned __int32    m128i_u32[4];
+    unsigned __int64    m128i_u64[2];
+} __m128i;
+extern __m128i __cdecl _mm_packs_epi32(__m128i, __m128i);
+
 typedef union __declspec(intrin_type) __declspec(align(32)) __m256 {
     float m256_f32[8];
 } __m256;
@@ -57,6 +69,32 @@ extern __m256i __cdecl _mm256_sub_epi32(__m256i, __m256i);
 extern __m256i __cdecl _mm256_slli_epi32(__m256i, int);
 extern __m256i __cdecl _mm256_srli_epi32(__m256i, int);
 extern __m256i __cdecl _mm256_srai_epi32(__m256i, int);
+extern __m256i __cdecl _mm256_set_epi16(short, short, short, short, short, short, short, short,
+                                        short, short, short, short, short, short, short, short);
+extern __m256i __cdecl _mm256_set1_epi16(short);
+extern __m256i __cdecl _mm256_add_epi16(__m256i, __m256i);
+extern __m256i __cdecl _mm256_adds_epi16(__m256i, __m256i);
+extern __m256i __cdecl _mm256_sub_epi16(__m256i, __m256i);
+extern __m256i __cdecl _mm256_subs_epi16(__m256i, __m256i);
+extern __m256i __cdecl _mm256_mullo_epi16(__m256i, __m256i);
+extern __m256i __cdecl _mm256_mulhrs_epi16(__m256i, __m256i);
+extern __m128i __cdecl _mm256_castsi256_si128(__m256i);
+extern __m256i __cdecl _mm256_castsi128_si256(__m128i);
+extern __m256i __cdecl _mm256_zextsi128_si256(__m128i);
+extern __m128i __cdecl _mm256_extracti128_si256(__m256i, const int);
+extern __m256i __cdecl _mm256_inserti128_si256(__m256i, __m128i, const int);
+extern __m256i __cdecl _mm256_permute2x128_si256(__m256i, __m256i, const int);
+extern __m256i __cdecl _mm256_min_epi16(__m256i, __m256i);
+extern __m256i __cdecl _mm256_max_epi16(__m256i, __m256i);
+extern __m256i __cdecl _mm256_abs_epi16(__m256i);
+extern __m256i __cdecl _mm256_slli_epi16(__m256i, int);
+extern __m256i __cdecl _mm256_srli_epi16(__m256i, int);
+extern __m256i __cdecl _mm256_srai_epi16(__m256i, int);
+extern __m256i __cdecl _mm256_cmpeq_epi16(__m256i, __m256i);
+extern __m256i __cdecl _mm256_cmpgt_epi16(__m256i, __m256i);
+extern __m256i __cdecl _mm256_blendv_epi8(__m256i, __m256i, __m256i);
+extern int     __cdecl _mm256_testz_si256(__m256i, __m256i);
+extern int     __cdecl _mm256_testc_si256(__m256i, __m256i);
 extern __m256  __cdecl _mm256_set1_ps(float);
 extern __m256  __cdecl _mm256_loadu_ps(float const *);
 extern void    __cdecl _mm256_storeu_ps(float *, __m256);
