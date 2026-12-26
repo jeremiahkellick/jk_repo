@@ -156,7 +156,7 @@ int32_t jk_platform_entry_point(int32_t argc, char **argv)
                     JK_FORMAT(arena, jkfn("assets/"), jkfh(g.env.bake->latest_assets_hash, 8))));
 
     uint8_t *memory = mmap(NULL,
-            DRAW_BUFFER_SIZE + Z_BUFFER_SIZE,
+            DRAW_BUFFER_SIZE,
             PROT_READ | PROT_WRITE,
             MAP_PRIVATE | MAP_ANON,
             -1,
@@ -166,7 +166,6 @@ int32_t jk_platform_entry_point(int32_t argc, char **argv)
         exit(1);
     }
     g.env.draw_buffer = (JkColor *)memory;
-    g.env.z_buffer = (float *)(memory + DRAW_BUFFER_SIZE);
     g.env.estimate_cpu_frequency = jk_platform_cpu_timer_frequency_estimate;
 
     g.env.record_arena = jk_platform_arena_virtual_init(32 * JK_GIGABYTE);

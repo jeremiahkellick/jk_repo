@@ -15,11 +15,15 @@
 
 #define LANE_COUNT 8
 #define TILE_SIDE_LENGTH 32
+#define ROW_GROUP_COUNT (TILE_SIDE_LENGTH / LANE_COUNT)
+#define LAYER_GROUP_COUNT (ROW_GROUP_COUNT * TILE_SIDE_LENGTH)
+#define LAYER_COUNT 4
+
+#define LAYER_LAST_OFF (LAYER_GROUP_COUNT * (LAYER_COUNT-1))
 
 #define DRAW_BUFFER_SIDE_LENGTH 4096ll
 #define PIXEL_COUNT (DRAW_BUFFER_SIDE_LENGTH * DRAW_BUFFER_SIDE_LENGTH)
 #define DRAW_BUFFER_SIZE (PIXEL_COUNT * JK_SIZEOF(JkColor))
-#define Z_BUFFER_SIZE (PIXEL_COUNT * JK_SIZEOF(float))
 
 #define CLEAR_COLOR_R 0x00
 #define CLEAR_COLOR_G 0x00
@@ -116,7 +120,6 @@ typedef struct Environment {
     Bake *bake;
     int64_t (*estimate_cpu_frequency)(int64_t);
     JkColor *draw_buffer; // DRAW_BUFFER_SIZE
-    float *z_buffer; // Z_BUFFER_SIZE
     JkArena record_arena;
     JkArena states_arena;
 
