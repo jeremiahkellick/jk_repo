@@ -229,11 +229,9 @@ JK_PUBLIC b32 jk_i16x16_all(JkI16x16 x) {
     return _mm256_testc_si256(x.v, _mm256_set1_epi32(-1));
 }
 
-JK_PUBLIC JkI16x16 jk_i16x16_from_i32x8_sat(JkI256 x) {
-    __m128i lo = _mm256_castsi256_si128(x.v);
-    __m128i hi = _mm256_extracti128_si256(x.v, 1);
-    __m128i packed = _mm_packs_epi32(lo, hi);
-    return (JkI16x16){_mm256_inserti128_si256(_mm256_castsi128_si256(packed), packed, 1)};
+JK_PUBLIC JkI16x16 jk_i16x16_from_i32x8_sat(JkI256 lo, JkI256 hi) {
+    __m256i packed = _mm256_packs_epi32(lo.v, hi.v);
+    return (JkI16x16){_mm256_permute4x64_epi64(packed, 0xd8)};
 }
 
 JK_PUBLIC JkI16x16 jk_i16x16_from_i256_reinterpret(JkI256 x) {
@@ -528,9 +526,10 @@ JK_PUBLIC b32 jk_i16x16_all(JkI16x16 x) {
             && vminvq_u16(vreinterpretq_u16_s16(x.val[1]));
 }
 
-JK_PUBLIC JkI16x16 jk_i16x16_from_i32x8_sat(JkI256 x) {
-    int16x8_t packed = vcombine_s16(vqmovn_s32(x.val[0]), vqmovn_s32(x.val[1]));
-    return (int16x8x2_t){packed, packed};
+JK_PUBLIC JkI16x16 jk_i16x16_from_i32x8_sat(JkI256 lo, JkI256 hi) {
+    int16x8_t lo16 = vcombine_s16(vqmovn_s32(lo.val[0]), vqmovn_s32(lo.val[1]));
+    int16x8_t hi16 = vcombine_s16(vqmovn_s32(hi.val[0]), vqmovn_s32(hi.val[1]));
+    return (int16x8x2_t){lo16, hi16};
 }
 
 JK_PUBLIC JkI16x16 jk_i16x16_from_i256_reinterpret(JkI256 x) {

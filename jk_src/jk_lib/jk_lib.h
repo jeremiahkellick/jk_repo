@@ -668,8 +668,8 @@ JK_PUBLIC b32 jk_i16x16_any(JkI16x16 x);
 
 JK_PUBLIC b32 jk_i16x16_all(JkI16x16 x);
 
-// Packs 8 signed 32-bit lanes with saturation to int16 and duplicates into both halves [lo, lo]
-JK_PUBLIC JkI16x16 jk_i16x16_from_i32x8_sat(JkI256 x);
+// Packs s32's to s16's with saturation
+JK_PUBLIC JkI16x16 jk_i16x16_from_i32x8_sat(JkI256 lo, JkI256 hi);
 
 JK_PUBLIC JkI16x16 jk_i16x16_from_i256_reinterpret(JkI256 x);
 

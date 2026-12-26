@@ -40,7 +40,6 @@ typedef union __declspec(intrin_type) __declspec(align(16)) __m128i {
     unsigned __int32    m128i_u32[4];
     unsigned __int64    m128i_u64[2];
 } __m128i;
-extern __m128i __cdecl _mm_packs_epi32(__m128i, __m128i);
 extern __m128i __cdecl _mm_unpacklo_epi8(__m128i, __m128i);
 extern __m128i __cdecl _mm_unpackhi_epi8(__m128i, __m128i);
 extern __m128i __cdecl _mm_unpacklo_epi16(__m128i, __m128i);
@@ -89,6 +88,8 @@ extern __m128i __cdecl _mm256_extracti128_si256(__m256i, const int);
 extern __m256i __cdecl _mm256_inserti128_si256(__m256i, __m128i, const int);
 extern __m256i __cdecl _mm256_permute2x128_si256(__m256i, __m256i, const int);
 extern __m256i __cdecl _mm256_packus_epi16(__m256i, __m256i);
+extern __m256i __cdecl _mm256_packs_epi32(__m256i, __m256i);
+extern __m256i __cdecl _mm256_permute4x64_epi64(__m256i, const int);
 extern __m256i __cdecl _mm256_min_epi16(__m256i, __m256i);
 extern __m256i __cdecl _mm256_max_epi16(__m256i, __m256i);
 extern __m256i __cdecl _mm256_abs_epi16(__m256i);

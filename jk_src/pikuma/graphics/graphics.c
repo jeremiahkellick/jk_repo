@@ -1239,8 +1239,8 @@ static void triangle_fill(
                                     jk_f32x8_mul(dir, spread_pixels));
                             coverage_f32 = jk_f32x8_max(coverage_f32, jk_f32x8_zero());
                             coverage_f32 = jk_f32x8_min(coverage_f32, jk_f32x8_splat(1 << 15));
-                            JkI16x16 coverage = jk_i16x16_from_i32x8_sat(
-                                    jk_i32x8_from_f32x8_truncate(coverage_f32));
+                            JkI256 coverage_i32 = jk_i32x8_from_f32x8_truncate(coverage_f32);
+                            JkI16x16 coverage = jk_i16x16_from_i32x8_sat(coverage_i32, coverage_i32);
                             color_blend_scaled(&color, colors[channel_index], coverage);
                         }
                         if (jk_i16x16_any(jk_i16x16_less_than(
@@ -1256,8 +1256,8 @@ static void triangle_fill(
                     light_f32 = jk_f32x8_blend(light_f32,
                             jk_f32x8_splat(-0.08f * (1 << 15)),
                             jk_f32x8_less_than(interpolants.e[I_LIGHT], jk_f32x8_splat(-0.25)));
-                    JkI16x16 light =
-                            jk_i16x16_from_i32x8_sat(jk_i32x8_from_f32x8_truncate(light_f32));
+                    JkI256 light_i32 = jk_i32x8_from_f32x8_truncate(light_f32);
+                    JkI16x16 light = jk_i16x16_from_i32x8_sat(light_i32, light_i32);
                     color.e[0] =
                             jk_i16x16_add_sat(color.e[0], jk_i16x16_mul_q15(color.e[0], light));
                     color.e[1] = jk_i16x16_add_sat(color.e[1],

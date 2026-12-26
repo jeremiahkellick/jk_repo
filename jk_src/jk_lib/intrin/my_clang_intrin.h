@@ -128,11 +128,13 @@ _mm_setzero_si128(void)
 {
   return __extension__(__m128i)(__v2di){0LL, 0LL};
 }
-static __inline__ __m128i __DEFAULT_FN_ATTRS128
-_mm_packs_epi32(__m128i __a, __m128i __b)
+static __inline__ __m256i __DEFAULT_FN_ATTRS256
+_mm256_packs_epi32(__m256i __a, __m256i __b)
 {
-  return (__m128i)__builtin_ia32_packssdw128((__v4si)__a, (__v4si)__b);
+  return (__m256i)__builtin_ia32_packssdw256((__v8si)__a, (__v8si)__b);
 }
+#define _mm256_permute4x64_epi64(V, M) \
+  ((__m256i)__builtin_ia32_permdi256((__v4di)(__m256i)(V), (int)(M)))
 static __inline__ __m128i __DEFAULT_FN_ATTRS128
 _mm_unpacklo_epi8(__m128i __a, __m128i __b)
 {
