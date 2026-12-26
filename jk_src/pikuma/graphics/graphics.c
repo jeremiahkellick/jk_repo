@@ -981,7 +981,9 @@ typedef struct Interpolants {
     JkF32x8 e[INTERPOLANT_COUNT];
 } Interpolants;
 
-// Stores 8 colors. Values are fixed-point Q1.14
+#define OPAQUE (INT16_MAX - 64)
+
+// Stores 8 colors. Values are fixed-point Q0.15
 // e[0]: r0 r1 r2 r3 r4 r5 r6 r7 g0 g1 g2 g3 g4 g5 g6 g7
 // e[1]: b0 b1 b2 b3 b4 b5 b6 b7 a0 a1 a2 a3 a4 a5 a6 a7
 typedef struct ColorI16x16 {
@@ -1018,18 +1020,14 @@ static JkF32x8 bilerp(JkI256 *colors, int32_t channel_index, JkF32x8 xfrac, JkF3
     return jk_f32x8_lerp(top, bottom, yfrac);
 }
 
-static int16_t q1_14_from_u8(uint8_t value) {
-    return (value << 6) + (value + 2) / 4;
-}
-
 static int16_t q15_from_u8(uint8_t value) {
     return (value << 7) + value / 2;
 }
 
 static ColorI16x16 color_splat(JkColor color) {
     ColorI16x16 result = {{
-        jk_i16x16_splat_halves(q1_14_from_u8(color.v[0]), q1_14_from_u8(color.v[1])),
-        jk_i16x16_splat_halves(q1_14_from_u8(color.v[2]), 1 << 14),
+        jk_i16x16_splat_halves(q15_from_u8(color.v[0]), q15_from_u8(color.v[1])),
+        jk_i16x16_splat_halves(q15_from_u8(color.v[2]), INT16_MAX),
     }};
     for (int64_t i = 0; i < 2; i++) {
         result.e[i] = jk_i16x16_mul_q15(result.e[i], jk_i16x16_splat(q15_from_u8(color.a)));
@@ -1038,28 +1036,27 @@ static ColorI16x16 color_splat(JkColor color) {
 }
 
 static void color_blend(ColorI16x16 *fg, ColorI16x16 bg) {
-    JkI16x16 complement = jk_i16x16_sub(jk_i16x16_splat(1 << 14), jk_i16x16_splat_high(fg->e[1]));
-    JkI16x16 q15_multiplier = jk_i16x16_add_sat(complement, complement);
+    JkI16x16 complement =
+            jk_i16x16_sub(jk_i16x16_splat(INT16_MAX), jk_i16x16_splat_high(fg->e[1]));
     for (int64_t i = 0; i < 2; i++) {
-        fg->e[i] = jk_i16x16_add(fg->e[i], jk_i16x16_mul_q15(bg.e[i], q15_multiplier));
+        fg->e[i] = jk_i16x16_add_sat(fg->e[i], jk_i16x16_mul_q15(bg.e[i], complement));
     }
 }
 
 static void color_blend_scaled(ColorI16x16 *fg, ColorI16x16 bg, JkI16x16 scale_q15) {
-    JkI16x16 complement = jk_i16x16_sub(jk_i16x16_splat(1 << 14), jk_i16x16_splat_high(fg->e[1]));
-    JkI16x16 scaled = jk_i16x16_mul_q15(complement, scale_q15);
-    JkI16x16 q15_multiplier = jk_i16x16_add_sat(scaled, scaled);
+    JkI16x16 complement =
+            jk_i16x16_sub(jk_i16x16_splat(INT16_MAX), jk_i16x16_splat_high(fg->e[1]));
+    JkI16x16 multiplier = jk_i16x16_mul_q15(complement, scale_q15);
     for (int64_t i = 0; i < 2; i++) {
-        fg->e[i] = jk_i16x16_add(fg->e[i], jk_i16x16_mul_q15(bg.e[i], q15_multiplier));
+        fg->e[i] = jk_i16x16_add_sat(fg->e[i], jk_i16x16_mul_q15(bg.e[i], multiplier));
     }
 }
 
 static JkI256 color_pack(ColorI16x16 color) {
-    JkI16x16 to_u8 = jk_i16x16_splat(510);
-    JkI16x16 c01 = jk_i16x16_mul_q15(color.e[0], to_u8);
-    JkI16x16 c23 = jk_i16x16_mul_q15(color.e[1], to_u8);
 #if defined(__x86_64__) || defined(_M_X64)
-    __m256i packed = _mm256_packus_epi16(c01.v, c23.v);
+    __m256i c01 = _mm256_srai_epi16(color.e[0].v, 7);
+    __m256i c23 = _mm256_srai_epi16(color.e[1].v, 7);
+    __m256i packed = _mm256_packus_epi16(c01, c23);
     __m128i c02 = _mm256_castsi256_si128(packed);
     __m128i c13 = _mm256_extracti128_si256(packed, 1);
     __m128i p01 = _mm_unpacklo_epi8(c02, c13);
@@ -1068,8 +1065,10 @@ static JkI256 color_pack(ColorI16x16 color) {
     __m128i px_hi = _mm_unpackhi_epi16(p01, p23);
     return (JkI256){_mm256_inserti128_si256(_mm256_castsi128_si256(px_lo), px_hi, 1)};
 #elif defined(__arm64__)
-    uint8x16_t c02 = vcombine_u8(vqmovun_s16(c01.val[0]), vqmovun_s16(c23.val[0]));
-    uint8x16_t c13 = vcombine_u8(vqmovun_s16(c01.val[1]), vqmovun_s16(c23.val[1]));
+    uint8x16_t c02 =
+            vcombine_u8(vqshrun_n_s16(color.e[0].val[0], 7), vqshrun_n_s16(color.e[1].val[0], 7));
+    uint8x16_t c13 =
+            vcombine_u8(vqshrun_n_s16(color.e[0].val[1], 7), vqshrun_n_s16(color.e[1].val[1], 7));
     uint16x8_t p01 = vreinterpretq_u16_u8(vzip1q_u8(c02, c13));
     uint16x8_t p23 = vreinterpretq_u16_u8(vzip2q_u8(c02, c13));
     return (JkI256){
@@ -1226,7 +1225,7 @@ static void triangle_fill(
                         }
 
                         for (int64_t channel_index = 0; jk_i16x16_any(jk_i16x16_less_than(
-                                jk_i16x16_splat_high(color.e[1]), jk_i16x16_splat(1 << 14)))
+                                jk_i16x16_splat_high(color.e[1]), jk_i16x16_splat(OPAQUE)))
                                 && channel_index < texture->channel_count; channel_index++) {
                             JkF32x8 distance = bilerp(dist, channel_index, frac[0], frac[1]);
                             JkF32x8 dir = jk_f32x8_sub(
@@ -1245,7 +1244,7 @@ static void triangle_fill(
                             color_blend_scaled(&color, colors[channel_index], coverage);
                         }
                         if (jk_i16x16_any(jk_i16x16_less_than(
-                                jk_i16x16_splat_high(color.e[1]), jk_i16x16_splat(1 << 14)))) {
+                                jk_i16x16_splat_high(color.e[1]), jk_i16x16_splat(OPAQUE)))) {
                             color_blend(&color, bg);
                         }
                     } else {
@@ -1259,8 +1258,9 @@ static void triangle_fill(
                             jk_f32x8_less_than(interpolants.e[I_LIGHT], jk_f32x8_splat(-0.25)));
                     JkI16x16 light =
                             jk_i16x16_from_i32x8_sat(jk_i32x8_from_f32x8_truncate(light_f32));
-                    color.e[0] = jk_i16x16_add(color.e[0], jk_i16x16_mul_q15(color.e[0], light));
-                    color.e[1] = jk_i16x16_add(color.e[1],
+                    color.e[0] =
+                            jk_i16x16_add_sat(color.e[0], jk_i16x16_mul_q15(color.e[0], light));
+                    color.e[1] = jk_i16x16_add_sat(color.e[1],
                             jk_i16x16_mul_q15(color.e[1], jk_i16x16_zero_high(light)));
 
                     JkF32x8 min_edge_dist = jk_f32x8_splat(jk_f32_infinity.f32);
