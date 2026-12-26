@@ -51,9 +51,9 @@ typedef uint32_t b32;
 #include <x86intrin.h>
 #endif
 
-typedef struct JkI256 {
+typedef struct JkI32x8 {
     __m256i v;
-} JkI256;
+} JkI32x8;
 
 typedef struct JkI16x16 {
     __m256i v;
@@ -63,19 +63,19 @@ typedef struct JkF32x8 {
     __m256 v;
 } JkF32x8;
 
-JK_PUBLIC JkI256 __jk_i256_shift_left_i32(JkI256 x, int32_t bit_count);
+JK_PUBLIC JkI32x8 __jk_i32x8_shift_left(JkI32x8 x, int32_t bit_count);
 
-JK_PUBLIC JkI256 __jk_i256_shift_right_zero_fill_i32(JkI256 x, int32_t bit_count);
+JK_PUBLIC JkI32x8 __jk_i32x8_shift_right_zero_fill(JkI32x8 x, int32_t bit_count);
 
-JK_PUBLIC JkI256 __jk_i256_shift_right_sign_fill_i32(JkI256 x, int32_t bit_count);
+JK_PUBLIC JkI32x8 __jk_i32x8_shift_right_sign_fill(JkI32x8 x, int32_t bit_count);
 
-#define JK_I256_SHIFT_LEFT_I32(x, bit_count) __jk_i256_shift_left_i32(x, bit_count)
+#define JK_I32X8_SHIFT_LEFT(x, bit_count) __jk_i32x8_shift_left(x, bit_count)
 
-#define JK_I256_SHIFT_RIGHT_ZERO_FILL_I32(x, bit_count) \
-    __jk_i256_shift_right_zero_fill_i32(x, bit_count)
+#define JK_I32X8_SHIFT_RIGHT_ZERO_FILL(x, bit_count) \
+    __jk_i32x8_shift_right_zero_fill(x, bit_count)
 
-#define JK_I256_SHIFT_RIGHT_SIGN_FILL_I32(x, bit_count) \
-    __jk_i256_shift_right_sign_fill_i32(x, bit_count)
+#define JK_I32X8_SHIFT_RIGHT_SIGN_FILL(x, bit_count) \
+    __jk_i32x8_shift_right_sign_fill(x, bit_count)
 
 JK_PUBLIC JkI16x16 __jk_i16x16_shift_left(JkI16x16 x, int32_t bit_count);
 
@@ -95,7 +95,7 @@ JK_PUBLIC JkI16x16 __jk_i16x16_shift_right_sign_fill(JkI16x16 x, int32_t bit_cou
 
 #include <arm_neon.h>
 
-typedef int32x4x2_t JkI256;
+typedef int32x4x2_t JkI32x8;
 
 typedef int16x8x2_t JkI16x16;
 
@@ -103,16 +103,16 @@ typedef float32x4x2_t JkF32x8;
 
 // clang-format off
 
-#define JK_I256_SHIFT_LEFT_I32(x, bit_count) \
+#define JK_I32X8_SHIFT_LEFT(x, bit_count) \
     (int32x4x2_t){vshlq_n_s32((x).val[0], bit_count), vshlq_n_s32((x).val[1], bit_count)}
 
-#define JK_I256_SHIFT_RIGHT_ZERO_FILL_I32(x, bit_count)                                   \
+#define JK_I32X8_SHIFT_RIGHT_ZERO_FILL(x, bit_count)                                     \
     (int32x4x2_t){                                                                        \
         vreinterpretq_s32_u32(vshrq_n_u32(vreinterpretq_u32_s32((x).val[0]), bit_count)), \
         vreinterpretq_s32_u32(vshrq_n_u32(vreinterpretq_u32_s32((x).val[1]), bit_count)), \
     }
 
-#define JK_I256_SHIFT_RIGHT_SIGN_FILL_I32(x, bit_count) \
+#define JK_I32X8_SHIFT_RIGHT_SIGN_FILL(x, bit_count) \
     (int32x4x2_t){vshrq_n_s32((x).val[0], bit_count), vshrq_n_s32((x).val[1], bit_count)}
 
 #define JK_I16X16_SHIFT_LEFT(x, bit_count) \
@@ -131,9 +131,9 @@ typedef float32x4x2_t JkF32x8;
 
 #else
 
-typedef struct JkI256 {
+typedef struct JkI32x8 {
     int32_t v[8];
-} JkI256;
+} JkI32x8;
 
 typedef struct JkI16x16 {
     int16_t v[16];
@@ -597,21 +597,44 @@ JK_PUBLIC float jk_f32_remap_clamped(
 
 // ---- SIMD begin -------------------------------------------------------------
 
-JK_PUBLIC JkI256 jk_i256_zero(void);
+JK_PUBLIC JkI32x8 jk_i32x8_zero(void);
 
-JK_PUBLIC JkI256 jk_i256_load(void *pointer);
+JK_PUBLIC JkI32x8 jk_i32x8_splat(int32_t value);
 
-JK_PUBLIC void jk_i256_store(void *pointer, JkI256 value);
+JK_PUBLIC JkI32x8 jk_i32x8_load(void *pointer);
 
-JK_PUBLIC JkI256 jk_i256_and(JkI256 a, JkI256 b);
+JK_PUBLIC void jk_i32x8_store(void *pointer, JkI32x8 x);
 
-JK_PUBLIC JkI256 jk_i256_or(JkI256 a, JkI256 b);
+JK_PUBLIC JkI32x8 jk_i32x8_add(JkI32x8 a, JkI32x8 b);
 
-JK_PUBLIC JkI256 jk_i256_splat_i32(int32_t value);
+JK_PUBLIC JkI32x8 jk_i32x8_sub(JkI32x8 a, JkI32x8 b);
 
-JK_PUBLIC JkI256 jk_i256_add_i32(JkI256 a, JkI256 b);
+JK_PUBLIC JkI32x8 jk_i32x8_mul(JkI32x8 a, JkI32x8 b);
 
-JK_PUBLIC JkI256 jk_i256_sub_i32(JkI256 a, JkI256 b);
+JK_PUBLIC JkI32x8 jk_i32x8_min(JkI32x8 a, JkI32x8 b);
+
+JK_PUBLIC JkI32x8 jk_i32x8_max(JkI32x8 a, JkI32x8 b);
+
+JK_PUBLIC JkI32x8 jk_i32x8_abs(JkI32x8 x);
+
+JK_PUBLIC JkI32x8 jk_i32x8_and(JkI32x8 a, JkI32x8 b);
+
+JK_PUBLIC JkI32x8 jk_i32x8_or(JkI32x8 a, JkI32x8 b);
+
+// ~a & b
+JK_PUBLIC JkI32x8 jk_i32x8_andnot(JkI32x8 a, JkI32x8 b);
+
+JK_PUBLIC JkI32x8 jk_i32x8_equal(JkI32x8 a, JkI32x8 b);
+
+JK_PUBLIC JkI32x8 jk_i32x8_less_than(JkI32x8 a, JkI32x8 b);
+
+JK_PUBLIC JkI32x8 jk_i32x8_to_mask(JkI32x8 x);
+
+JK_PUBLIC JkI32x8 jk_i32x8_blend(JkI32x8 false_value, JkI32x8 true_value, JkI32x8 mask);
+
+JK_PUBLIC b32 jk_i32x8_any(JkI32x8 x);
+
+JK_PUBLIC b32 jk_i32x8_all(JkI32x8 x);
 
 JK_PUBLIC JkI16x16 jk_i16x16_zero(void);
 
@@ -669,11 +692,15 @@ JK_PUBLIC b32 jk_i16x16_any(JkI16x16 x);
 JK_PUBLIC b32 jk_i16x16_all(JkI16x16 x);
 
 // Packs s32's to s16's with saturation
-JK_PUBLIC JkI16x16 jk_i16x16_from_i32x8_sat(JkI256 lo, JkI256 hi);
+JK_PUBLIC JkI16x16 jk_i16x16_from_i32x8_sat(JkI32x8 lo, JkI32x8 hi);
 
-JK_PUBLIC JkI16x16 jk_i16x16_from_i256_reinterpret(JkI256 x);
+JK_PUBLIC JkI32x8 jk_i32x8_from_i16x16_lo(JkI16x16 x);
 
-JK_PUBLIC JkI256 jk_i256_from_i16x16_reinterpret(JkI16x16 x);
+JK_PUBLIC JkI32x8 jk_i32x8_from_i16x16_hi(JkI16x16 x);
+
+JK_PUBLIC JkI16x16 jk_i16x16_from_i32x8_reinterpret(JkI32x8 x);
+
+JK_PUBLIC JkI32x8 jk_i32x8_from_i16x16_reinterpret(JkI16x16 x);
 
 JK_PUBLIC JkF32x8 jk_f32x8_zero(void);
 
@@ -684,7 +711,7 @@ JK_PUBLIC JkF32x8 jk_f32x8_load(void *pointer);
 JK_PUBLIC void jk_f32x8_store(void *pointer, JkF32x8 x);
 
 // Truncates offset
-JK_PUBLIC JkF32x8 jk_f32x8_gather(void *pointer, JkI256 offsets);
+JK_PUBLIC JkF32x8 jk_f32x8_gather(void *pointer, JkI32x8 offsets);
 
 JK_PUBLIC JkF32x8 jk_f32x8_add(JkF32x8 a, JkF32x8 b);
 
@@ -723,13 +750,13 @@ JK_PUBLIC b32 jk_f32x8_any(JkF32x8 x);
 
 JK_PUBLIC b32 jk_f32x8_all(JkF32x8 x);
 
-JK_PUBLIC JkF32x8 jk_f32x8_from_i32x8(JkI256 x);
+JK_PUBLIC JkF32x8 jk_f32x8_from_i32x8(JkI32x8 x);
 
-JK_PUBLIC JkF32x8 jk_f32x8_from_i256_reinterpret(JkI256 x);
+JK_PUBLIC JkF32x8 jk_f32x8_from_i32x8_reinterpret(JkI32x8 x);
 
-JK_PUBLIC JkI256 jk_i256_from_f32x8_reinterpret(JkF32x8 x);
+JK_PUBLIC JkI32x8 jk_i32x8_from_f32x8_reinterpret(JkF32x8 x);
 
-JK_PUBLIC JkI256 jk_i32x8_from_f32x8_truncate(JkF32x8 x);
+JK_PUBLIC JkI32x8 jk_i32x8_from_f32x8_truncate(JkF32x8 x);
 
 // ---- SIMD end ---------------------------------------------------------------
 
