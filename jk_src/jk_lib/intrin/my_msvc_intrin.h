@@ -54,6 +54,15 @@ extern __m256i __cdecl _mm256_or_si256(__m256i, __m256i);
 extern __m256i __cdecl _mm256_set1_epi32(int);
 extern __m256i __cdecl _mm256_add_epi32(__m256i, __m256i);
 extern __m256i __cdecl _mm256_sub_epi32(__m256i, __m256i);
+extern __m256i __cdecl _mm256_mullo_epi32(__m256i, __m256i);
+extern __m256i __cdecl _mm256_min_epi32(__m256i, __m256i);
+extern __m256i __cdecl _mm256_max_epi32(__m256i, __m256i);
+extern __m256i __cdecl _mm256_abs_epi32(__m256i);
+extern __m256i __cdecl _mm256_cmpeq_epi32(__m256i, __m256i);
+extern __m256i __cdecl _mm256_cmpgt_epi32(__m256i, __m256i);
+extern __m256i __cdecl _mm256_blendv_epi8(__m256i, __m256i, __m256i);
+extern int     __cdecl _mm256_testz_si256(__m256i, __m256i);
+extern int     __cdecl _mm256_testc_si256(__m256i, __m256i);
 extern __m256i __cdecl _mm256_slli_epi32(__m256i, int);
 extern __m256i __cdecl _mm256_srli_epi32(__m256i, int);
 extern __m256i __cdecl _mm256_srai_epi32(__m256i, int);
@@ -66,6 +75,7 @@ extern __m256  __cdecl _mm256_i32gather_ps(float  const * /* ptr */,
 extern __m256 __cdecl _mm256_add_ps(__m256, __m256);
 extern __m256 __cdecl _mm256_sub_ps(__m256, __m256);
 extern __m256 __cdecl _mm256_mul_ps(__m256, __m256);
+extern __m256 __cdecl _mm256_fmadd_ps(__m256, __m256, __m256);
 extern __m256 __cdecl _mm256_div_ps(__m256, __m256);
 extern __m256  __cdecl _mm256_rcp_ps(__m256);
 extern __m256 __cdecl _mm256_min_ps(__m256, __m256);
@@ -116,6 +126,7 @@ extern int     __cdecl _mm256_testc_ps(__m256, __m256);
 extern __m256  __cdecl _mm256_castsi256_ps(__m256i);
 extern __m256  __cdecl _mm256_cvtepi32_ps(__m256i);
 extern __m256i __cdecl _mm256_castps_si256(__m256);
+extern __m256i __cdecl _mm256_cvtps_epi32(__m256);
 extern __m256i __cdecl _mm256_cvttps_epi32(__m256);
 
 typedef struct __declspec(intrin_type) __declspec(align(16)) __m128d {
