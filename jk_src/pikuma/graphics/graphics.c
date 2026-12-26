@@ -1035,7 +1035,32 @@ static ColorI16x16 color_splat(JkColor color) {
     return result;
 }
 
-static void color_blend(ColorI16x16 *fg, ColorI16x16 bg) {
+static ColorI16x16 color_zero(void) {
+    ColorI16x16 result;
+    for (int64_t i = 0; i < 2; i++) {
+        result.e[i] = jk_i16x16_zero();
+    }
+    return result;
+}
+
+static ColorI16x16 color_mul(ColorI16x16 color, JkI16x16 multiplier) {
+    ColorI16x16 result;
+    for (int64_t i = 0; i < 2; i++) {
+        result.e[i] = jk_i16x16_mul_q15(color.e[i], multiplier);
+    }
+    return result;
+}
+
+static ColorI16x16 color_blend(ColorI16x16 false_value, ColorI16x16 true_value, JkI32x8 mask) {
+    ColorI16x16 result;
+    for (int64_t i = 0; i < 2; i++) {
+        result.e[i] = jk_i16x16_blend(false_value.e[i], true_value.e[i],
+                jk_i16x16_from_i32x8_sat(mask, mask));
+    }
+    return result;
+}
+
+static void color_cover(ColorI16x16 *fg, ColorI16x16 bg) {
     JkI16x16 complement =
             jk_i16x16_sub(jk_i16x16_splat(INT16_MAX), jk_i16x16_splat_high(fg->e[1]));
     for (int64_t i = 0; i < 2; i++) {
@@ -1043,7 +1068,7 @@ static void color_blend(ColorI16x16 *fg, ColorI16x16 bg) {
     }
 }
 
-static void color_blend_scaled(ColorI16x16 *fg, ColorI16x16 bg, JkI16x16 scale_q15) {
+static void color_cover_scaled(ColorI16x16 *fg, ColorI16x16 bg, JkI16x16 scale_q15) {
     JkI16x16 complement =
             jk_i16x16_sub(jk_i16x16_splat(INT16_MAX), jk_i16x16_splat_high(fg->e[1]));
     JkI16x16 multiplier = jk_i16x16_mul_q15(complement, scale_q15);
@@ -1078,8 +1103,21 @@ static JkI32x8 color_pack(ColorI16x16 color) {
 #endif
 }
 
-static void triangle_fill(
-        Environment *env, TriangleNode *node, Texture *texture, JkIntRect bounding_box) {
+static b32 bit_get(uint8_t *buf, int64_t index) {
+    return (buf[index / 8] >> (index % 8)) & 1;
+}
+
+static void bit_set(uint8_t *buf, int64_t index) {
+    buf[index / 8] |= 1 << (index % 8);
+}
+
+static void triangle_fill(Environment *env,
+        TriangleNode *node,
+        Texture *texture,
+        JkIntRect bounding_box,
+        uint8_t *has_depth,
+        ColorI16x16 *colors,
+        JkF32x8 *zs) {
     TexturedTriangle *tri = &node->tri;
 
     JkIntRect bounds = jk_int_rect_intersect(
@@ -1090,9 +1128,9 @@ static void triangle_fill(
     bounds.min.x &= ~(8 - 1);
 
     ColorI16x16 bg = color_splat(texture->bg);
-    ColorI16x16 colors[4];
+    ColorI16x16 tex_color[4];
     for (int64_t i = 0; i < 4; i++) {
-        colors[i] = color_splat(texture->colors[i]);
+        tex_color[i] = color_splat(texture->colors[i]);
     }
 
     JkVec2 verts_2d[3];
@@ -1171,9 +1209,9 @@ static void triangle_fill(
             JkF32x8 outside_triangle = jk_f32x8_to_mask(jk_f32x8_or(interpolants.e[I_EDGE_DIST_0],
                     jk_f32x8_or(interpolants.e[I_EDGE_DIST_1], interpolants.e[I_EDGE_DIST_2])));
             if (!jk_f32x8_all(outside_triangle)) {
-                int32_t index = DRAW_BUFFER_SIDE_LENGTH * y + x;
-                JkF32x8 z_buffer = jk_f32x8_load(env->z_buffer + index);
-                JkF32x8 in_front = jk_f32x8_less_than(z_buffer, interpolants.e[I_Z]);
+                int32_t index = (TILE_SIDE_LENGTH / LANE_COUNT) * (y - bounding_box.min.y)
+                        + (x - bounding_box.min.x) / LANE_COUNT;
+                JkF32x8 in_front = jk_f32x8_less_than(zs[index], interpolants.e[I_Z]);
                 JkF32x8 visible = jk_f32x8_andnot(outside_triangle, in_front);
                 if (jk_f32x8_any(visible)) {
                     if (texture->channel_count) {
@@ -1241,11 +1279,18 @@ static void triangle_fill(
                             coverage_f32 = jk_f32x8_min(coverage_f32, jk_f32x8_splat(1 << 15));
                             JkI32x8 coverage_i32 = jk_i32x8_from_f32x8_truncate(coverage_f32);
                             JkI16x16 coverage = jk_i16x16_from_i32x8_sat(coverage_i32, coverage_i32);
-                            color_blend_scaled(&color, colors[channel_index], coverage);
+                            color_cover_scaled(&color, tex_color[channel_index], coverage);
                         }
                         if (jk_i16x16_any(jk_i16x16_less_than(
                                 jk_i16x16_splat_high(color.e[1]), jk_i16x16_splat(OPAQUE)))) {
-                            color_blend(&color, bg);
+                            color_cover(&color, bg);
+                        }
+                        if (texture->bg.a < 255 && jk_f32x8_any(jk_f32x8_less_than(
+                                    pixel_color.e[3], jk_f32x8_splat(0.95)))) {
+                            JkF32x8 inv = jk_f32x8_reciprocal_approx(pixel_color.e[3]);
+                            for (int64_t i = 0; i < 3; i++) {
+                                pixel_color.e[i] = jk_f32x8_mul(pixel_color.e[i], inv);
+                            }
                         }
                     } else {
                         color = bg;
@@ -1263,23 +1308,60 @@ static void triangle_fill(
                     color.e[1] = jk_i16x16_add_sat(color.e[1],
                             jk_i16x16_mul_q15(color.e[1], jk_i16x16_zero_high(light)));
 
-                    JkF32x8 min_edge_dist = jk_f32x8_splat(jk_f32_infinity.f32);
-                    for (int64_t i = 0; i < 3; i++) {
-                        min_edge_dist =
-                                jk_f32x8_min(min_edge_dist, interpolants.e[I_EDGE_DIST_0 + i]);
+                    {
+                        JkF32x8 min_edge_dist = jk_f32x8_splat(jk_f32_infinity.f32);
+                        for (int64_t i = 0; i < 3; i++) {
+                            min_edge_dist =
+                                    jk_f32x8_min(min_edge_dist, interpolants.e[I_EDGE_DIST_0 + i]);
+                        }
+                        JkF32x8 coverage_f32 = jk_f32x8_add(min_edge_dist, jk_f32x8_splat(0.5));
+                        coverage_f32 = jk_f32x8_max(coverage_f32, jk_f32x8_zero());
+                        coverage_f32 = jk_f32x8_min(coverage_f32, jk_f32x8_splat(1));
+                        coverage_f32 = jk_f32x8_mul(coverage_f32, jk_f32x8_splat(INT16_MAX));
+                        JkI32x8 coverage = jk_i32x8_from_f32x8_truncate(coverage_f32);
+                        color = color_mul(color,
+                                jk_i16x16_from_i32x8_sat(coverage, coverage));
                     }
-                    JkF32x8 alpha = jk_f32x8_add(min_edge_dist, jk_f32x8_splat(0.5));
-                    alpha = jk_f32x8_mul(alpha, jk_f32x8_splat(255));
-                    JkF32x8 opaque = jk_f32x8_less_than(jk_f32x8_splat(252), alpha);
 
-                    JkI32x8 color_i32 = color_pack(color);
+                    JkI32x8 visiblei = jk_i32x8_to_mask(jk_i32x8_from_f32x8_reinterpret(visible));
+                    JkI32x8 opaque = jk_i32x8_less_than(
+                            jk_i32x8_splat(OPAQUE), jk_i32x8_from_i16x16_hi(color.e[1]));
+                    JkI32x8 writeback = jk_i32x8_and(opaque, visiblei);
+                    JkI32x8 append = jk_i32x8_andnot(opaque, visiblei);
 
-                    JkF32x8 writeback = jk_f32x8_and(visible, opaque);
-                    JkF32x8 color_buffer = jk_f32x8_load((float *)(env->draw_buffer + index));
-                    jk_f32x8_store(env->z_buffer + index,
-                            jk_f32x8_blend(z_buffer, interpolants.e[I_Z], writeback));
-                    jk_f32x8_store((float *)(env->draw_buffer + index), jk_f32x8_blend(
-                            color_buffer, jk_f32x8_from_i32x8_reinterpret(color_i32), writeback));
+                    colors[index] = color_blend(colors[index], color, writeback);
+                    zs[index] = jk_f32x8_blend(zs[index], interpolants.e[I_Z],
+                            jk_f32x8_from_i32x8_reinterpret(writeback));
+
+                    if (jk_i32x8_any(append)) {
+                        if (!bit_get(has_depth, index)) {
+                            bit_set(has_depth, index);
+                            for (int64_t layer = LAYER_COUNT - 1; 1 <= layer; layer--) {
+                                int64_t i = GROUP_COUNT * layer + index;
+                                colors[i] = color_zero();
+                                zs[i] = jk_f32x8_zero();
+                            }
+                        }
+                        ColorI16x16 c = color_blend(color_zero(), color, append);
+                        JkF32x8 z = jk_f32x8_blend(jk_f32x8_zero(), interpolants.e[I_Z],
+                                jk_f32x8_from_i32x8_reinterpret(append));
+                        for (int64_t layer = LAYER_COUNT - 1; 1 <= layer; layer--) {
+                            int64_t i = GROUP_COUNT * layer + index;
+                            JkI32x8 in_front = jk_i32x8_to_mask(
+                                    jk_i32x8_from_f32x8_reinterpret(jk_f32x8_less_than(zs[i], z)));
+                            ColorI16x16 c_prev = c;
+                            JkF32x8 z_prev = z;
+                            c = color_blend(c, colors[i], in_front);
+                            z = jk_f32x8_blend(z, zs[i], jk_f32x8_from_i32x8_reinterpret(in_front));
+                            colors[i] = color_blend(colors[i], c_prev, in_front);
+                            zs[i] = jk_f32x8_blend(zs[i], z_prev,
+                                    jk_f32x8_from_i32x8_reinterpret(in_front));
+                        }
+                        if (jk_i16x16_any(jk_i16x16_less_than(
+                                    jk_i16x16_zero(), jk_i16x16_splat_high(c.e[1])))) {
+                            colors[index] = color_cover_disjoint();
+                        }
+                    }
                 }
             }
 
@@ -2160,7 +2242,7 @@ void render(JkContext *context, Environment *env) {
 
     jk_channel_sync();
 
-    JkI32x8 bg = jk_i32x8_splat(*(int32_t *)&bg_color);
+    ColorI16x16 bg = color_splat(bg_color);
 
     {
         JkIntRect tiles_rect = tiles_rect_shared;
@@ -2178,22 +2260,22 @@ void render(JkContext *context, Environment *env) {
                 bounding_box.max.v[i] = bounding_box.min.v[i] + TILE_SIDE_LENGTH;
             }
 
-            for (int32_t y = bounding_box.min.y; y < bounding_box.max.y; y++) {
-                for (int32_t x = bounding_box.min.x; x < bounding_box.max.x; x += 8) {
-                    int32_t pixel_index = DRAW_BUFFER_SIDE_LENGTH * y + x;
-                    jk_f32x8_store(env->z_buffer + pixel_index, jk_f32x8_zero());
-                    jk_i32x8_store(env->draw_buffer + pixel_index, bg);
-                }
-            }
-
-            JkArenaScope triangle_scope = jk_arena_scratch_begin();
+            JkArenaScope scratch = jk_arena_scratch_begin();
             for (TriangleNode *node = tile->head; node; node = node->next) {
-                TriangleNode **slot = jk_arena_push(triangle_scope.arena, JK_SIZEOF(*slot));
+                TriangleNode **slot = jk_arena_push(scratch.arena, JK_SIZEOF(*slot));
                 *slot = node;
             }
             TriangleNodePtrArray triangles;
-            JK_ARRAY_FROM_ARENA_SCOPE(&triangles, triangle_scope);
+            JK_ARRAY_FROM_ARENA_SCOPE(&triangles, scratch);
             quicksort_triangle_node_ptrs(triangles);
+
+            uint8_t *has_depth = jk_arena_push_zero(scratch.arena, GROUP_COUNT / 8);
+            scratch.arena->pos = JK_ALIGN_UP(scratch.arena->pos, 32);
+            ColorI16x16 *colors =
+                    jk_arena_push(scratch.arena, LAYER_COUNT * GROUP_COUNT * sizeof(*colors));
+            scratch.arena->pos = JK_ALIGN_UP(scratch.arena->pos, 32);
+            JkF32x8 *zs = jk_arena_push(scratch.arena, LAYER_COUNT * GROUP_COUNT * sizeof(*zs));
+            jk_memset(zs, 0, GROUP_COUNT * sizeof(*zs));
 
             for (int64_t i = 0; i < triangles.count; i++) {
                 Texture *texture = textures.e + triangles.e[i]->texture_id;
@@ -2208,13 +2290,12 @@ void render(JkContext *context, Environment *env) {
                 }
                 if (tile_occlude_z <= max_z) {
                     triangle_fill(env,
-                            triangles.e[i],
-                            textures.e + triangles.e[i]->texture_id,
-                            bounding_box);
+                            triangles.e[i], textures.e + triangles.e[i]->texture_id,
+                            bounding_box, has_depth, colors, zs);
                 }
             }
 
-            jk_arena_scope_end(triangle_scope);
+            jk_arena_scope_end(scratch);
         }
     }
 
